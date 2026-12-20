@@ -935,7 +935,8 @@ class Handler(SimpleHTTPRequestHandler):
                 active = billing_membership_active(ACTIVE_USER.get())
                 return self.send_json(200, {"ok": True, "active": active})
             except (psycopg.Error, RuntimeError) as exc:
-                print("ERROR consultando membresía:", type(exc).__name__)
+                print("ERROR consultando membresía:", type(exc).__name__, str(exc), flush=True)
+
                 return self.send_json(503, {"ok": False, "error": "Membresías no disponibles"})
 
         if MULTIUSER and path == "/api/shortcut-tokens":
