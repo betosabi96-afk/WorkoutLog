@@ -958,11 +958,52 @@
         .edit-actions button { cursor:pointer; border:0; border-radius:9px; padding:11px 15px; font:inherit; font-weight:700; color:white; background:#52647A; }
         .edit-actions button[type=submit] { background:#006ECF; }
         #editError { color:#ffb1b1; min-height:1.2em; margin-top:10px; }
+
+        /* Acceso multiusuario: interfaz oculta hasta verificar sesión y membresía. */
+        [hidden] { display: none !important; }
+        .auth-screen { min-height: 100vh; padding: 28px 16px; display: grid; place-items: center; background: #2D3F54; }
+        .auth-card { width: min(440px, 100%); padding: 32px; background: #34495F; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); }
+        .auth-mark { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 13px; background: #006ECF; font-size: 24px; font-weight: 900; }
+        .auth-card h1 { color: #fff; font-size: 27px; margin: 19px 0 8px; }
+        .auth-card p { color: var(--text-label); line-height: 1.55; }
+        .auth-card label { display: block; color: var(--text-body); font-size: 14px; font-weight: 650; margin: 16px 0 6px; }
+        .auth-card input { display: block; width: 100%; padding: 12px; border: 1px solid #71879c; border-radius: 10px; background: #26384A; color: white; font: inherit; }
+        .auth-card input:focus-visible, .auth-btn:focus-visible, .logout-btn:focus-visible { outline: 3px solid #00D4C6; outline-offset: 2px; }
+        .auth-btn { border: none; margin-top: 18px; border-radius: 10px; padding: 12px 18px; background: #006ECF; color: #fff; font: inherit; font-weight: 750; cursor: pointer; }
+        .auth-btn:disabled { opacity: .6; cursor: wait; }
+        .auth-error { color: #ffb1b1 !important; min-height: 1.5em; font-size: 14px; }
+        .auth-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+        .auth-actions .auth-btn { flex: 1; }
+        .logout-btn { border: 1px solid rgba(255,255,255,.4); background: transparent; color: #fff; border-radius: 10px; padding: 10px 12px; cursor: pointer; font: inherit; }
+        .sidebar .logout-btn { width: 100%; margin-top: 25px; }
     </style>
 </head>
 
 <body>
-<div class="app-shell">
+<section id="authScreen" class="auth-screen" aria-live="polite">
+    <div id="authLoading" class="auth-card" role="status">
+        <span class="auth-mark">W</span><h1>WorkoutLog</h1><p>Comprobando tu sesión...</p>
+    </div>
+    <form id="loginForm" class="auth-card" hidden>
+        <span class="auth-mark">W</span><h1>Iniciar sesión</h1>
+        <p>Accede a tus entrenamientos con tu cuenta de WorkoutLog.</p>
+        <label for="loginEmail">Correo electrónico</label>
+        <input id="loginEmail" type="email" autocomplete="username" required maxlength="254">
+        <label for="loginPassword">Contraseña</label>
+        <input id="loginPassword" type="password" autocomplete="current-password" required>
+        <p id="loginError" class="auth-error" role="alert"></p>
+        <button id="loginSubmit" class="auth-btn" type="submit">Entrar</button>
+    </form>
+    <div id="membershipPanel" class="auth-card" hidden>
+        <span class="auth-mark">W</span><h1 id="membershipTitle">Estado de membresía</h1>
+        <p id="membershipMessage"></p>
+        <div class="auth-actions">
+            <button id="membershipRetry" class="auth-btn" type="button">Reintentar</button>
+            <button id="membershipLogout" class="auth-btn" type="button">Cerrar sesión</button>
+        </div>
+    </div>
+</section>
+<div class="app-shell" id="workoutApp" hidden>
 
     <aside class="sidebar">
         <div class="brand">
@@ -979,6 +1020,7 @@
             <a href="#calendar"><span class="nav-icon">□</span> Calendario</a>
             <a href="#history"><span class="nav-icon">≡</span> Historial</a>
         </nav>
+        <button id="appLogout" class="logout-btn" type="button">Cerrar sesión</button>
 
     </aside>
 
@@ -1370,6 +1412,117 @@
 </div>
 
 <script>
+const authScreen = document.getElementById("authScreen");
+const authLoading = document.getElementById("authLoading");
+const loginForm = document.getElementById("loginForm");
+const membershipPanel = document.getElementById("membershipPanel");
+const workoutApp = document.getElementById("workoutApp");
+let authorizedUserId = null;
+let accessCheckId = 0;
+
+function showAccessView(view) {
+    authScreen.hidden = view === "app";
+    workoutApp.hidden = view !== "app";
+    authLoading.hidden = view !== "loading";
+    loginForm.hidden = view !== "login";
+    membershipPanel.hidden = view !== "membership";
+}
+function setMembershipMessage(title, message) {
+    document.getElementById("membershipTitle").textContent = title;
+    document.getElementById("membershipMessage").textContent = message;
+    showAccessView("membership");
+}
+function clearPreviousUserFilters() {
+    for (const key of ["workout_filter", "workout_exercise", "workout_metric", "workout_month", "workout_monthly_metric", "workout_calendar_month"]) {
+        sessionStorage.removeItem(key);
+    }
+}
+async function readApi(url, options = {}) {
+    const response = await fetch(url, {credentials: "same-origin", cache: "no-store", ...options});
+    let result = {};
+    try { result = await response.json(); } catch (_) { /* Error HTTP sin JSON */ }
+    return { response, result };
+}
+async function checkAccess() {
+    const checkId = ++accessCheckId;
+    showAccessView("loading");
+    try {
+        const {response: sessionResponse, result: session} = await readApi("/api/auth/me");
+        if (checkId !== accessCheckId) return;
+        if (sessionResponse.status === 401) {
+            authorizedUserId = null;
+            showAccessView("login");
+            return;
+        }
+        if (!sessionResponse.ok || !session.ok || !session.userId) {
+            setMembershipMessage("No se pudo verificar la sesión", "El servidor no está disponible. Intenta nuevamente.");
+            return;
+        }
+        if (authorizedUserId && authorizedUserId !== String(session.userId)) clearPreviousUserFilters();
+        authorizedUserId = String(session.userId);
+        const {response: membershipResponse, result: membership} = await readApi("/api/membership");
+        if (checkId !== accessCheckId) return;
+        if (membershipResponse.status === 401) { authorizedUserId = null; showAccessView("login"); return; }
+        if (membershipResponse.ok && membership.ok && membership.active === true) {
+            showAccessView("app");
+            activarNavegacionPorScroll();
+            await cargarEntrenamientos();
+        } else if (membershipResponse.ok && membership.ok && membership.active === false || membershipResponse.status === 402) {
+            setMembershipMessage("Membresía no activa", "Tu cuenta no tiene una membresía vigente. Activa tu suscripción para consultar los entrenamientos.");
+        } else {
+            setMembershipMessage("Verificación no disponible", "No fue posible comprobar la membresía. Tus entrenamientos siguen protegidos. Intenta nuevamente.");
+        }
+    } catch (error) {
+        if (checkId === accessCheckId) setMembershipMessage("Error de conexión", "No fue posible contactar al servidor. Intenta nuevamente.");
+        console.error("Error comprobando acceso:", error);
+    }
+}
+loginForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = document.getElementById("loginSubmit");
+    const error = document.getElementById("loginError");
+    button.disabled = true;
+    error.textContent = "";
+    try {
+        const {response, result} = await readApi("/api/auth/login", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                email: document.getElementById("loginEmail").value.trim(),
+                password: document.getElementById("loginPassword").value
+            })
+        });
+        if (!response.ok || !result.ok) {
+            error.textContent = response.status === 429 ? "Demasiados intentos. Intenta más tarde." :
+                response.status === 401 ? "Correo o contraseña incorrectos." :
+                "No se pudo iniciar sesión. Revisa los datos e intenta nuevamente.";
+            return;
+        }
+        document.getElementById("loginPassword").value = "";
+        clearPreviousUserFilters();
+        authorizedUserId = null;
+        await checkAccess();
+    } catch (_) { error.textContent = "No se pudo conectar con el servidor."; }
+    finally { button.disabled = false; }
+});
+async function logoutWorkout() {
+    ++accessCheckId;
+    try {
+        const {response} = await readApi("/api/auth/logout", {method: "POST"});
+        if (!response.ok && response.status !== 401) {
+            setMembershipMessage("No se pudo cerrar sesión", "Comprueba tu conexión y vuelve a intentarlo.");
+            return;
+        }
+        authorizedUserId = null;
+        clearPreviousUserFilters();
+        window.location.replace(window.location.pathname);
+    } catch (_) { setMembershipMessage("Error de conexión", "No se pudo cerrar sesión. Vuelve a intentarlo."); }
+}
+document.getElementById("membershipRetry").addEventListener("click", checkAccess);
+document.getElementById("membershipLogout").addEventListener("click", logoutWorkout);
+document.getElementById("appLogout").addEventListener("click", logoutWorkout);
+
+
 
 const editEventController = new AbortController();
 const editOverlay = document.getElementById("editOverlay");
@@ -2868,8 +3021,22 @@ async function cargarEntrenamientos() {
 
         const estadoInicial = JSON.stringify(sessions);
         setInterval(async () => {
+            if (workoutApp.hidden) return;
             try {
                 const refreshResponse = await fetch("/api/sessions", { cache: "no-store" });
+                if (refreshResponse.status === 401 || refreshResponse.status === 402 || refreshResponse.status === 503) {
+                    ++accessCheckId;
+                    workoutApp.hidden = true;
+                    if (refreshResponse.status === 401) {
+                        authorizedUserId = null;
+                        showAccessView("login");
+                    } else if (refreshResponse.status === 402) {
+                        setMembershipMessage("Membresía no activa", "Tu membresía ya no permite consultar los entrenamientos.");
+                    } else {
+                        setMembershipMessage("Servicio no disponible", "No fue posible verificar tus entrenamientos. Intenta nuevamente.");
+                    }
+                    return;
+                }
                 if (!refreshResponse.ok) return;
                 const sesionesActualizadas = await refreshResponse.json();
                 const estadoActual = JSON.stringify(sesionesActualizadas);
@@ -2912,8 +3079,7 @@ function activarNavegacionPorScroll() {
     actualizar();
 }
 
-activarNavegacionPorScroll();
-cargarEntrenamientos();
+checkAccess();
 </script>
 </body>
 </html>
