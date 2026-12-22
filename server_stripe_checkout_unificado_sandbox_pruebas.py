@@ -659,7 +659,23 @@ class Handler(SimpleHTTPRequestHandler):
         if not MULTIUSER:
             return True
         try:
-            authorized = billing_membership_active(ACTIVE_USER.get())
+            
+
+            user_id = ACTIVE_USER.get()
+            print(
+                "DEBUG_MEMBERSHIP:",
+                "usuario_presente=", user_id is not None,
+                "usuario_suffix=", str(user_id)[-6:] if user_id else "NINGUNO",
+                flush=True
+            )
+            authorized = billing_membership_active(user_id)
+            print(
+                "DEBUG_MEMBERSHIP:",
+                "autorizado=", authorized,
+                flush=True
+            )
+
+
         except (psycopg.Error, RuntimeError) as exc:
             print("ERROR verificando membresía:", type(exc).__name__)
             self.send_json(503, {"ok": False, "error": "Validación de membresía temporalmente no disponible"})
