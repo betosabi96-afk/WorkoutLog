@@ -423,7 +423,8 @@ def stripe_subscription_snapshot(subscription):
     paid = False
     latest_id = stripe_reference(stripe_field(subscription, "latest_invoice"))
     if remote_status == "active" and latest_id:
-        invoice = stripe.Invoice.retrieve(latest_id, api_key=STRIPE_SECRET_KEY)
+        invoice = stripe.Invoice.retrieve(latest_id, api_key=STRIPE_SECRET_KEY,
+                                          expand=["amount_paid_off_stripe"])
         # No confiar en que latest_invoice pertenece a esta suscripcion:
         # verificar la asociacion en la factura recuperada directamente de Stripe.
         # Es intencional fallar cerrado si el formato es desconocido.
@@ -436,13 +437,16 @@ def stripe_subscription_snapshot(subscription):
         if (invoice_id != latest_id or invoice_sub_id != subscription_id
                 or invoice_customer_id != customer_id):
             raise ValueError("Factura Stripe no corresponde a la suscripcion y al cliente")
+        # Stripe Endive ya no devuelve paid ni paid_out_of_band. Exigir pago íntegro dentro de Stripe.
+        amount = stripe_field(invoice, "amount_paid")
+        outside = stripe_field(invoice, "amount_paid_off_stripe")
         if (stripe_field(invoice, "livemode") is False
                 and stripe_field(invoice, "status") == "paid"
-                and stripe_field(invoice, "paid") is True
-                and stripe_field(invoice, "paid_out_of_band") is not True
                 and stripe_field(invoice, "currency") == "mxn"
-                and isinstance(stripe_field(invoice, "amount_paid"), int)
-                and stripe_field(invoice, "amount_paid") > 0):
+                and type(amount) is int and amount > 0
+                and stripe_field(invoice, "amount_due") == amount
+                and stripe_field(invoice, "amount_remaining") == 0
+                and type(outside) is int and outside == 0):
             paid = factura_cubre_periodo(invoice, subscription, matches[0], period_start, period_end)
 
     if remote_status == "canceled":
@@ -456,6 +460,47 @@ def stripe_subscription_snapshot(subscription):
     return {"user_id": user_id, "plan_price": STRIPE_PRICE_ID,
             "stripe_subscription_id": subscription_id, "stripe_customer_id": customer_id,
             "status": state, "starts_at": start, "expires_at": end}
+
+
+def recheck_pending_subscription(user_id):
+    """Revalidar solo una suscripción pendiente de la sesión actual, sin crear cobros."""
+    if not STRIPE_WEBHOOK_ENABLED or not STRIPE_SECRET_KEY.startswith("sk_test_"):
+        return
+    with psycopg.connect(BILLING_DATABASE_URL, password=BILLING_DATABASE_PASSWORD,
+                         row_factory=dict_row) as con:
+        con.execute("SET LOCAL ROLE workoutlog_billing")
+        rows = con.execute("""
+            SELECT s.id, s.stripe_subscription_id, s.stripe_customer_id, s.plan_id
+            FROM public.subscriptions s JOIN public.membership_plans p ON p.id = s.plan_id
+            WHERE s.user_id = %s AND s.status = 'pending'
+              AND s.stripe_subscription_id IS NOT NULL AND s.stripe_customer_id IS NOT NULL
+              AND s.starts_at <= NOW() AND s.expires_at > NOW()
+              AND p.stripe_price_id = %s
+            LIMIT 2
+        """, (user_id, STRIPE_PRICE_ID)).fetchall()
+        if len(rows) != 1:
+            return
+        row = rows[0]
+        sub_id = row["stripe_subscription_id"]
+        if not sub_id.startswith("sub_"):
+            return
+        # No tomar identificadores, importes ni estados enviados por el navegador.
+        remote = stripe.Subscription.retrieve(sub_id, api_key=STRIPE_SECRET_KEY)
+        snap = stripe_subscription_snapshot(remote)
+        if (snap["user_id"] != str(user_id) or snap["stripe_subscription_id"] != sub_id
+                or snap["stripe_customer_id"] != row["stripe_customer_id"]):
+            raise ValueError("Titularidad de suscripción no verificada")
+        if snap["status"] != "active":
+            return
+        # Nunca sobreescribir una cancelación ni una actualización concurrente del webhook.
+        con.execute("""
+            UPDATE public.subscriptions SET status = 'active', updated_at = NOW()
+            WHERE id = %s AND user_id = %s AND plan_id = %s AND status = 'pending'
+              AND stripe_subscription_id = %s AND stripe_customer_id = %s
+              AND starts_at = %s AND expires_at = %s AND starts_at <= NOW() AND expires_at > NOW()
+              AND canceled_at IS NULL
+        """, (row["id"], user_id, row["plan_id"], sub_id, row["stripe_customer_id"],
+              snap["starts_at"], snap["expires_at"]))
 
 
 def process_stripe_event(event):
@@ -1092,6 +1137,18 @@ class Handler(SimpleHTTPRequestHandler):
         path = urlparse(self.path).path
 
 
+
+        if MULTIUSER and path == "/api/membership/recheck":
+            if not self.require_user(mutation=True):
+                return
+            try:
+                user_id = ACTIVE_USER.get()
+                if not billing_membership_active(user_id):
+                    recheck_pending_subscription(user_id)
+                return self.send_json(200, {"ok": True, "active": billing_membership_active(user_id)})
+            except (psycopg.Error, RuntimeError, ValueError, stripe.StripeError, OverflowError) as exc:
+                print("Revisión de membresía no disponible:", type(exc).__name__, flush=True)
+                return self.send_json(503, {"ok": False, "error": "Verificación pendiente"})
 
         if path == "/api/stripe/webhook":
             return self.receive_stripe_webhook()
