@@ -1482,7 +1482,11 @@ async function checkAccess() {
         }
         if (authorizedUserId && authorizedUserId !== String(session.userId)) clearPreviousUserFilters();
         authorizedUserId = String(session.userId);
-        const {response: membershipResponse, result: membership} = await readApi("/api/membership");
+        // El retorno de Checkout solo solicita la verificación. El servidor decide el acceso.
+        const verifyPayment = checkoutReturn === "success" && location.origin === sandboxOrigin;
+        const {response: membershipResponse, result: membership} = verifyPayment
+            ? await readApi("/api/membership/recheck", {method: "POST"})
+            : await readApi("/api/membership");
         if (checkId !== accessCheckId) return;
         if (membershipResponse.status === 401) { authorizedUserId = null; showAccessView("login"); return; }
         if (membershipResponse.ok && membership.ok && membership.active === true) {
