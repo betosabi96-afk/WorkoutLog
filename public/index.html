@@ -972,6 +972,14 @@
         .auth-btn { border: none; margin-top: 18px; border-radius: 10px; padding: 12px 18px; background: #006ECF; color: #fff; font: inherit; font-weight: 750; cursor: pointer; }
         .auth-btn:disabled { opacity: .6; cursor: wait; }
         .auth-error { color: #ffb1b1 !important; min-height: 1.5em; font-size: 14px; }
+        .membership-plan { margin-top: 22px; padding: 16px; border: 1px solid #58758b; background: #293e52; border-radius: 14px; }
+        .membership-plan strong { color: #fff; font-size: 20px; }
+        .membership-plan small { display: block; color: #8ce6df; margin-bottom: 6px; font-weight: 700; }
+        .membership-plan .auth-btn { width: 100%; color: #102f3c; background: #3ce2cb; margin-top: 14px; }
+        .membership-plan .auth-btn:hover { background: #74f0dd; }
+        .membership-plan p { font-size: 14px; margin: 12px 0 0; color: #e2ecf5; }
+        .membership-plan p:empty { display: none; }
+        #membershipPanel .auth-actions .auth-btn { border: 1px solid #7994ab; background: transparent; padding: 10px 12px; }
         .auth-actions { display: flex; gap: 12px; flex-wrap: wrap; }
         .auth-actions .auth-btn { flex: 1; }
         .logout-btn { border: 1px solid rgba(255,255,255,.4); background: transparent; color: #fff; border-radius: 10px; padding: 10px 12px; cursor: pointer; font: inherit; }
@@ -997,6 +1005,12 @@
     <div id="membershipPanel" class="auth-card" hidden>
         <span class="auth-mark">W</span><h1 id="membershipTitle">Estado de membresía</h1>
         <p id="membershipMessage"></p>
+        <div class="membership-plan" id="membershipPlan" hidden>
+            <small>Stripe · Modo de prueba</small>
+            <strong>$99 MXN al mes</strong>
+            <button id="membershipCheckout" class="auth-btn" type="button">Activar suscripción</button>
+            <p id="checkoutStatus" role="status"></p>
+        </div>
         <div class="auth-actions">
             <button id="membershipRetry" class="auth-btn" type="button">Reintentar</button>
             <button id="membershipLogout" class="auth-btn" type="button">Cerrar sesión</button>
@@ -1427,7 +1441,15 @@ function showAccessView(view) {
     loginForm.hidden = view !== "login";
     membershipPanel.hidden = view !== "membership";
 }
-function setMembershipMessage(title, message) {
+const membershipPlan = document.getElementById("membershipPlan");
+const checkoutButton = document.getElementById("membershipCheckout");
+const checkoutStatus = document.getElementById("checkoutStatus");
+const checkoutReturn = new URLSearchParams(location.search).get("checkout");
+const sandboxOrigin = "https://workoutlog-stripe-sandbox.onrender.com";
+
+function setMembershipMessage(title, message, allowCheckout = false) {
+    membershipPlan.hidden = !allowCheckout || location.origin !== sandboxOrigin;
+    checkoutStatus.textContent = "";
     document.getElementById("membershipTitle").textContent = title;
     document.getElementById("membershipMessage").textContent = message;
     showAccessView("membership");
@@ -1468,7 +1490,15 @@ async function checkAccess() {
             activarNavegacionPorScroll();
             await cargarEntrenamientos();
         } else if (membershipResponse.ok && membership.ok && membership.active === false || membershipResponse.status === 402) {
-            setMembershipMessage("Membresía no activa", "Tu cuenta no tiene una membresía vigente. Activa tu suscripción para consultar los entrenamientos.");
+            // El regreso de Stripe nunca concede acceso sin una membresía activa en el servidor.
+            if (checkoutReturn === "success") {
+                setMembershipMessage("Confirmando tu membresía", "Aún no recibimos la confirmación del pago. Espera unos segundos y pulsa Reintentar. No vuelvas a pagar.");
+            } else {
+                const message = checkoutReturn === "cancel"
+                    ? "Cancelaste el pago. Puedes retomar la suscripción cuando quieras."
+                    : "Activa tu suscripción para consultar tus entrenamientos y estadísticas.";
+                setMembershipMessage("Membresía no activa", message, true);
+            }
         } else {
             setMembershipMessage("Verificación no disponible", "No fue posible comprobar la membresía. Tus entrenamientos siguen protegidos. Intenta nuevamente.");
         }
@@ -1518,6 +1548,53 @@ async function logoutWorkout() {
         window.location.replace(window.location.pathname);
     } catch (_) { setMembershipMessage("Error de conexión", "No se pudo cerrar sesión. Vuelve a intentarlo."); }
 }
+function setCheckoutBusy(busy) {
+    checkoutButton.disabled = busy;
+    checkoutButton.textContent = busy ? "Abriendo Stripe…" : "Activar suscripción";
+    document.getElementById("membershipRetry").disabled = busy;
+    document.getElementById("membershipLogout").disabled = busy;
+}
+checkoutButton.addEventListener("click", async () => {
+    if (location.origin !== sandboxOrigin || membershipPlan.hidden || membershipPanel.hidden || checkoutButton.disabled || !authorizedUserId) return;
+    const currentCheck = accessCheckId;
+    setCheckoutBusy(true);
+    checkoutStatus.textContent = "";
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    let leaving = false;
+    try {
+        const {response, result} = await readApi("/api/stripe/checkout", {
+            method: "POST", signal: controller.signal, redirect: "error"
+        });
+        if (currentCheck !== accessCheckId) return;
+        if (response.status === 401 || response.status === 403 || response.status === 409) {
+            await checkAccess();
+            checkoutStatus.textContent = "Verifica tu sesión y vuelve a intentarlo.";
+            return;
+        }
+        if (!response.ok || result?.ok !== true || typeof result.url !== "string") throw new Error("Checkout no disponible");
+        const target = new URL(result.url);
+        if (target.origin !== "https://checkout.stripe.com" || target.username || target.password || !target.pathname.startsWith("/c/pay/cs_test_")) {
+            checkoutStatus.textContent = "Se bloqueó el enlace porque no corresponde a Stripe en modo de prueba.";
+            return;
+        }
+        window.location.assign(target.href);
+        leaving = true;
+    } catch (error) {
+        checkoutStatus.textContent = error.name === "AbortError"
+            ? "Stripe tardó en responder. Vuelve a intentarlo en un momento."
+            : "No pudimos abrir el pago de prueba. Inténtalo de nuevo en un momento.";
+    } finally {
+        clearTimeout(timeout);
+        if (!leaving) setCheckoutBusy(false);
+    }
+});
+window.addEventListener("pageshow", event => {
+    if (event.persisted) {
+        setCheckoutBusy(false);
+        checkAccess();
+    }
+});
 document.getElementById("membershipRetry").addEventListener("click", checkAccess);
 document.getElementById("membershipLogout").addEventListener("click", logoutWorkout);
 document.getElementById("appLogout").addEventListener("click", logoutWorkout);
@@ -3031,7 +3108,7 @@ async function cargarEntrenamientos() {
                         authorizedUserId = null;
                         showAccessView("login");
                     } else if (refreshResponse.status === 402) {
-                        setMembershipMessage("Membresía no activa", "Tu membresía ya no permite consultar los entrenamientos.");
+                        setMembershipMessage("Membresía no activa", "Tu membresía ya no permite consultar los entrenamientos.", true);
                     } else {
                         setMembershipMessage("Servicio no disponible", "No fue posible verificar tus entrenamientos. Intenta nuevamente.");
                     }
