@@ -1574,7 +1574,8 @@ checkoutButton.addEventListener("click", async () => {
         }
         if (!response.ok || result?.ok !== true || typeof result.url !== "string") throw new Error("Checkout no disponible");
         const target = new URL(result.url);
-        if (target.origin !== "https://checkout.stripe.com" || target.username || target.password || !target.pathname.startsWith("/c/pay/cs_test_")) {
+        // El servidor valida sk_test_ y cs_test_ al recuperar la sesión. La ruta de Checkout puede variar.
+        if (target.origin !== "https://checkout.stripe.com" || target.username || target.password || target.pathname === "/" || target.href.includes("cs_live_")) {
             checkoutStatus.textContent = "Se bloqueó el enlace porque no corresponde a Stripe en modo de prueba.";
             return;
         }
