@@ -972,6 +972,20 @@
         .auth-btn { border: none; margin-top: 18px; border-radius: 10px; padding: 12px 18px; background: #006ECF; color: #fff; font: inherit; font-weight: 750; cursor: pointer; }
         .auth-btn:disabled { opacity: .6; cursor: wait; }
         .auth-error { color: #ffb1b1 !important; min-height: 1.5em; font-size: 14px; }
+        .account-form { min-width: 0; padding: clamp(20px, 5vw, 32px); }
+        .account-brand { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 750; }
+        .account-brand .auth-mark { width: 40px; height: 40px; font-size: 21px; }
+        .account-form .auth-btn { width: 100%; min-height: 46px; color: #102f3c; background: #3ce2cb; }
+        .account-form .auth-btn:hover { background: #74f0dd; }
+        .account-form input { font-size: 16px; }
+        .account-form .auth-error:empty, .account-note:empty { display: none; }
+        .account-form .auth-error, .account-form .account-note { margin: 12px 0 0; font-size: 14px; }
+        .account-form .account-note { color: #8ff7df; }
+        .account-form .account-hint { margin: 6px 0 0; font-size: 13px; }
+        .account-switch { display: block; width: 100%; padding: 16px 0 0; margin-top: 20px; border: 0; border-top: 1px solid var(--line); color: var(--text-body); background: none; cursor: pointer; font-size: 14px; line-height: 1.6; }
+        .account-switch strong { color: #74f0dd; }
+        .account-switch:hover strong { text-decoration: underline; }
+        .account-switch:focus-visible { outline: 3px solid var(--cyan); outline-offset: 4px; }
         .membership-plan { margin-top: 22px; padding: 16px; border: 1px solid #58758b; background: #293e52; border-radius: 14px; }
         .membership-plan strong { color: #fff; font-size: 20px; }
         .membership-plan small { display: block; color: #8ce6df; margin-bottom: 6px; font-weight: 700; }
@@ -992,15 +1006,33 @@
     <div id="authLoading" class="auth-card" role="status">
         <span class="auth-mark">W</span><h1>WorkoutLog</h1><p>Comprobando tu sesión...</p>
     </div>
-    <form id="loginForm" class="auth-card" hidden>
-        <span class="auth-mark">W</span><h1>Iniciar sesión</h1>
+    <form id="loginForm" class="auth-card account-form" hidden>
+        <div class="account-brand"><span class="auth-mark" aria-hidden="true">W</span>WorkoutLog</div>
+        <h1>Iniciar sesión</h1>
         <p>Accede a tus entrenamientos con tu cuenta de WorkoutLog.</p>
+        <p id="loginNote" class="account-note" role="status"></p>
         <label for="loginEmail">Correo electrónico</label>
         <input id="loginEmail" type="email" autocomplete="username" required maxlength="254">
         <label for="loginPassword">Contraseña</label>
         <input id="loginPassword" type="password" autocomplete="current-password" required>
         <p id="loginError" class="auth-error" role="alert"></p>
         <button id="loginSubmit" class="auth-btn" type="submit">Entrar</button>
+        <button type="button" class="account-switch" id="openRegister" hidden>¿Aún no tienes cuenta? <strong>Crear cuenta</strong></button>
+    </form>
+    <form id="registerForm" class="auth-card account-form" aria-labelledby="registerTitle" hidden>
+        <div class="account-brand"><span class="auth-mark" aria-hidden="true">W</span>WorkoutLog</div>
+        <h1 id="registerTitle">Crear cuenta</h1>
+        <p>Estás en el entorno de prueba. Crea tu cuenta y después podrás activar la membresía de $99 MXN al mes con un pago simulado.</p>
+        <label for="registerEmail">Correo electrónico</label>
+        <input id="registerEmail" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254">
+        <label for="registerPassword">Contraseña</label>
+        <input id="registerPassword" type="password" autocomplete="new-password" aria-describedby="registerHint" required>
+        <p id="registerHint" class="account-hint">Usa entre 12 y 128 caracteres.</p>
+        <label for="registerConfirm">Confirmar contraseña</label>
+        <input id="registerConfirm" type="password" autocomplete="new-password" required>
+        <p id="registerError" class="auth-error" role="alert"></p>
+        <button id="registerSubmit" class="auth-btn" type="submit">Crear cuenta</button>
+        <button type="button" class="account-switch" id="backToLogin">¿Ya tienes cuenta? <strong>Iniciar sesión</strong></button>
     </form>
     <div id="membershipPanel" class="auth-card" hidden>
         <span class="auth-mark">W</span><h1 id="membershipTitle">Estado de membresía</h1>
@@ -1429,6 +1461,7 @@
 const authScreen = document.getElementById("authScreen");
 const authLoading = document.getElementById("authLoading");
 const loginForm = document.getElementById("loginForm");
+const registerForm = document.getElementById("registerForm");
 const membershipPanel = document.getElementById("membershipPanel");
 const workoutApp = document.getElementById("workoutApp");
 let authorizedUserId = null;
@@ -1439,12 +1472,13 @@ function showAccessView(view) {
     workoutApp.hidden = view !== "app";
     authLoading.hidden = view !== "loading";
     loginForm.hidden = view !== "login";
+    registerForm.hidden = view !== "register";
     membershipPanel.hidden = view !== "membership";
 }
 const membershipPlan = document.getElementById("membershipPlan");
 const checkoutButton = document.getElementById("membershipCheckout");
 const checkoutStatus = document.getElementById("checkoutStatus");
-const checkoutReturn = new URLSearchParams(location.search).get("checkout");
+let checkoutReturn = new URLSearchParams(location.search).get("checkout");
 const sandboxOrigin = "https://workoutlog-stripe-sandbox.onrender.com";
 
 function setMembershipMessage(title, message, allowCheckout = false) {
@@ -1511,10 +1545,98 @@ async function checkAccess() {
         console.error("Error comprobando acceso:", error);
     }
 }
+// El alta crea una cuenta sin membresía. Solo checkAccess permite mostrar el panel.
+const openRegister = document.getElementById("openRegister");
+const backToLogin = document.getElementById("backToLogin");
+const registerEmail = document.getElementById("registerEmail");
+const registerPassword = document.getElementById("registerPassword");
+const registerConfirm = document.getElementById("registerConfirm");
+const registerError = document.getElementById("registerError");
+const registerSubmit = document.getElementById("registerSubmit");
+const loginNote = document.getElementById("loginNote");
+const onSandbox = location.origin === sandboxOrigin;
+openRegister.hidden = !onSandbox;
+
+openRegister.addEventListener("click", () => {
+    if (!onSandbox || loginForm.hidden || openRegister.disabled) return;
+    document.getElementById("loginPassword").value = "";
+    document.getElementById("loginError").textContent = "";
+    loginNote.textContent = "";
+    registerForm.reset();
+    registerError.textContent = "";
+    showAccessView("register");
+    registerEmail.focus();
+});
+
+function returnToLogin(email, message = "") {
+    registerForm.reset();
+    registerError.textContent = "";
+    document.getElementById("loginEmail").value = email;
+    document.getElementById("loginPassword").value = "";
+    showAccessView("login");
+    loginNote.textContent = message;
+    document.getElementById(email ? "loginPassword" : "loginEmail").focus();
+}
+backToLogin.addEventListener("click", () => returnToLogin(registerEmail.value.trim()));
+registerForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!onSandbox || registerForm.hidden || registerSubmit.disabled) return;
+    const email = registerEmail.value.trim();
+    const password = registerPassword.value;
+    const length = Array.from(password).length;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+        registerError.textContent = "Escribe un correo electrónico válido.";
+        registerEmail.focus();
+        return;
+    }
+    if (length < 12 || length > 128) {
+        registerError.textContent = "La contraseña debe tener entre 12 y 128 caracteres.";
+        registerPassword.focus();
+        return;
+    }
+    if (password !== registerConfirm.value) {
+        registerError.textContent = "Las contraseñas no coinciden. Vuelve a confirmarla.";
+        registerConfirm.focus();
+        return;
+    }
+    registerError.textContent = "";
+    registerSubmit.textContent = "Creando cuenta…";
+    const fields = Array.from(registerForm.elements);
+    fields.forEach(field => field.disabled = true);
+    try {
+        const {response, result} = await readApi("/api/auth/register", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({email, password})
+        });
+        if (response.status === 201 && result.ok === true) {
+            // Un registro nuevo no debe heredar el retorno de un pago anterior.
+            if (checkoutReturn) {
+                checkoutReturn = null;
+                history.replaceState(null, "", location.pathname);
+            }
+            returnToLogin(email, "Cuenta creada. Inicia sesión para activar tu membresía de prueba.");
+        } else {
+            registerError.textContent = response.status === 409 ? "No se pudo registrar ese correo. Si ya tienes cuenta, inicia sesión." :
+                response.status === 400 ? "Revisa tu correo y la longitud de la contraseña." :
+                response.status === 429 ? "Demasiados intentos. Inténtalo más tarde." :
+                "No se pudo crear la cuenta. Inténtalo más tarde.";
+        }
+    } catch (_) {
+        registerError.textContent = "No pudimos confirmar el registro. Revisa tu conexión e intenta iniciar sesión.";
+    } finally {
+        fields.forEach(field => field.disabled = false);
+        registerSubmit.textContent = "Crear cuenta";
+    }
+});
+
 loginForm.addEventListener("submit", async event => {
     event.preventDefault();
     const button = document.getElementById("loginSubmit");
     const error = document.getElementById("loginError");
+    if (button.disabled || loginForm.hidden) return;
+    loginNote.textContent = "";
+    openRegister.disabled = true;
     button.disabled = true;
     error.textContent = "";
     try {
@@ -1537,7 +1659,7 @@ loginForm.addEventListener("submit", async event => {
         authorizedUserId = null;
         await checkAccess();
     } catch (_) { error.textContent = "No se pudo conectar con el servidor."; }
-    finally { button.disabled = false; }
+    finally { button.disabled = false; openRegister.disabled = false; }
 });
 async function logoutWorkout() {
     ++accessCheckId;
