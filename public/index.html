@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <meta name="referrer" content="no-referrer">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>WorkoutLog · Dashboard</title>
 
@@ -1017,7 +1018,29 @@
         <input id="loginPassword" type="password" autocomplete="current-password" required>
         <p id="loginError" class="auth-error" role="alert"></p>
         <button id="loginSubmit" class="auth-btn" type="submit">Entrar</button>
+        <button type="button" class="account-switch" id="openRecovery" hidden><strong>Olvidé mi contraseña</strong></button>
         <button type="button" class="account-switch" id="openRegister" hidden>¿Aún no tienes cuenta? <strong>Crear cuenta</strong></button>
+    </form>
+    <form id="recoveryForm" class="auth-card account-form" aria-labelledby="recoveryTitle" hidden>
+        <div class="account-brand"><span class="auth-mark" aria-hidden="true">W</span>WorkoutLog</div>
+        <h1 id="recoveryTitle">Recuperar contraseña</h1>
+        <p id="recoveryHelp"></p>
+        <div id="recoveryRequest">
+            <label for="recoveryEmail">Correo electrónico</label>
+            <input id="recoveryEmail" type="email" autocomplete="username" autocapitalize="none" maxlength="254" required>
+        </div>
+        <div id="recoveryChange" hidden>
+            <label for="newPassword">Nueva contraseña</label>
+            <input id="newPassword" type="password" autocomplete="new-password" aria-describedby="newHint" required disabled>
+            <p id="newHint" class="account-hint">Usa entre 12 y 128 caracteres.</p>
+            <label for="newConfirm">Confirmar contraseña</label>
+            <input id="newConfirm" type="password" autocomplete="new-password" required disabled>
+        </div>
+        <p id="recoveryError" class="auth-error" role="alert"></p>
+        <p id="recoveryMessage" class="account-note" role="status"></p>
+        <button type="submit" class="auth-btn" id="recoverySubmit">Enviar enlace</button>
+        <button type="button" class="account-switch" id="requestAgain" hidden><strong>Solicitar otro enlace</strong></button>
+        <button type="button" class="account-switch" id="exitRecovery">Volver al inicio de sesión</button>
     </form>
     <form id="registerForm" class="auth-card account-form" aria-labelledby="registerTitle" hidden>
         <div class="account-brand"><span class="auth-mark" aria-hidden="true">W</span>WorkoutLog</div>
@@ -1473,6 +1496,7 @@ function showAccessView(view) {
     authLoading.hidden = view !== "loading";
     loginForm.hidden = view !== "login";
     registerForm.hidden = view !== "register";
+    document.getElementById("recoveryForm").hidden = view !== "recovery";
     membershipPanel.hidden = view !== "membership";
 }
 const membershipPlan = document.getElementById("membershipPlan");
@@ -1556,6 +1580,96 @@ const registerSubmit = document.getElementById("registerSubmit");
 const loginNote = document.getElementById("loginNote");
 const onSandbox = location.origin === sandboxOrigin;
 openRegister.hidden = !onSandbox;
+
+const recoveryUI = (() => {
+    const byId = id => document.getElementById(id);
+    const form = byId("recoveryForm"), open = byId("openRecovery");
+    const email = byId("recoveryEmail"), password = byId("newPassword"), confirm = byId("newConfirm");
+    const submit = byId("recoverySubmit"), exit = byId("exitRecovery"), again = byId("requestAgain");
+    const error = byId("recoveryError"), message = byId("recoveryMessage");
+    let token = "", busy = false;
+    open.hidden = !onSandbox;
+    function show(value = "") {
+        ++accessCheckId;
+        checkoutReturn = null;
+        token = value;
+        form.reset();
+        error.textContent = message.textContent = byId("loginError").textContent = "";
+        byId("loginPassword").value = "";
+        email.value = byId("loginEmail").value.trim();
+        const change = !!token;
+        byId("recoveryRequest").hidden = email.disabled = change;
+        byId("recoveryChange").hidden = password.disabled = confirm.disabled = !change;
+        byId("recoveryTitle").textContent = change ? "Nueva contraseña" : "Recuperar contraseña";
+        byId("recoveryHelp").textContent = change
+            ? "Al guardar, se cerrarán tus sesiones y tendrás que volver a vincular los Atajos de iPhone."
+            : "Escribe el correo de tu cuenta de prueba. El enlace vence en 15 minutos.";
+        submit.textContent = change ? "Guardar contraseña" : "Enviar enlace";
+        again.hidden = !change;
+        showAccessView("recovery");
+        (change ? password : email).focus();
+    }
+    open.addEventListener("click", () => {
+        if (onSandbox && !loginForm.hidden && !byId("loginSubmit").disabled) show();
+    });
+    again.addEventListener("click", () => { if (!busy) show(); });
+    exit.addEventListener("click", () => {
+        if (busy) return;
+        const address = token ? "" : email.value.trim();
+        token = "";
+        form.reset();
+        returnToLogin(address);
+    });
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (busy || form.hidden || !onSandbox) return;
+        error.textContent = message.textContent = "";
+        if (token && (Array.from(password.value).length < 12 || Array.from(password.value).length > 128)) {
+            error.textContent = "Usa entre 12 y 128 caracteres.";
+            password.focus();
+            return;
+        }
+        if (token && password.value !== confirm.value) {
+            error.textContent = "Las contraseñas no coinciden.";
+            confirm.focus();
+            return;
+        }
+        const changing = !!token;
+        busy = submit.disabled = exit.disabled = again.disabled = true;
+        try {
+            const {response, result} = await readApi(changing ? "/api/auth/reset-password" : "/api/auth/forgot-password", {
+                method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify(changing ? {token, password: password.value} : {email: email.value.trim()}),
+                redirect: "error"
+            });
+            if (!response.ok || result.ok !== true) {
+                error.textContent = result.error || "No pudimos completar la solicitud.";
+            } else if (changing) {
+                token = "";
+                form.reset();
+                clearPreviousUserFilters();
+                returnToLogin("", "Contraseña actualizada. Inicia sesión con tu nueva contraseña.");
+            } else {
+                message.textContent = result.message;
+            }
+        } catch (_) {
+            error.textContent = "No se pudo confirmar la operación. Revisa tu conexión.";
+        } finally {
+            busy = submit.disabled = exit.disabled = again.disabled = false;
+        }
+    });
+    return () => {
+        if (!onSandbox || !location.hash.startsWith("#reset=")) return false;
+        const value = location.hash.slice(7);
+        history.replaceState(null, "", location.pathname);
+        if (/^[A-Za-z0-9_-]{43}$/.test(value)) show(value);
+        else {
+            show();
+            error.textContent = "Enlace incompleto. Solicita uno nuevo.";
+        }
+        return true;
+    };
+})();
 
 openRegister.addEventListener("click", () => {
     if (!onSandbox || loginForm.hidden || openRegister.disabled) return;
@@ -3283,7 +3397,7 @@ function activarNavegacionPorScroll() {
     actualizar();
 }
 
-checkAccess();
+if (!recoveryUI()) checkAccess();
 </script>
 </body>
 </html>
