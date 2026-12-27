@@ -19,6 +19,7 @@ import hmac
 import re
 import contextvars
 import threading
+import recovery_sandbox as recovery
 from http.cookies import SimpleCookie
 from urllib.parse import urlsplit
 
@@ -745,6 +746,14 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(400, {"ok": False, "error": "Nombre de dispositivo inválido"})
             token = "wlsc_" + secrets.token_urlsafe(32)
             with auth_connect() as con:
+                recovery.lock_user(con, ACTIVE_USER.get())
+                cookie, source = self.auth_token()
+                if source != "cookie" or not cookie or not con.execute("""
+                    SELECT 1 FROM public.auth_sessions
+                    WHERE user_id = %s AND token_hash = %s AND revoked_at IS NULL
+                      AND expires_at > NOW()
+                """, (ACTIVE_USER.get(), hash_token(cookie))).fetchone():
+                    return self.send_auth_json(401, {"ok": False, "error": "Vuelve a iniciar sesión."})
                 count = con.execute("""
                     SELECT COUNT(*) AS total FROM public.shortcut_tokens
                     WHERE user_id = %s AND revoked_at IS NULL AND expires_at > NOW()
@@ -818,9 +827,14 @@ class Handler(SimpleHTTPRequestHandler):
             raise ValueError("Se esperaba un objeto JSON")
         return value
 
-    def issue_session(self, user_id):
+    def issue_session(self, user_id, verified_hash):
         token = secrets.token_urlsafe(32)
         with auth_connect() as con:
+            recovery.lock_user(con, user_id)
+            if not con.execute("""
+                SELECT 1 FROM public.users WHERE id = %s AND password_hash = %s
+            """, (user_id, verified_hash)).fetchone():
+                return None
             con.execute("""
                 INSERT INTO public.auth_sessions (user_id, token_hash, expires_at)
                 VALUES (%s, %s, NOW() + INTERVAL '7 days')
@@ -880,7 +894,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(401, {"ok": False, "error": "Credenciales incorrectas"})
             with LOGIN_LOCK:
                 LOGIN_FAILURES.pop(key, None)
-            token = self.issue_session(row["id"])
+            token = self.issue_session(row["id"], row["password_hash"])
+            if not token:
+                return self.send_auth_json(401, {"ok": False, "error": "Vuelve a iniciar sesión."})
             # Bearer permite probar los endpoints sin interfaz; NO compartir el token.
             return self.send_auth_json(200, {"ok": True, "message": "Sesión iniciada", "token": token},
                                        cookie=self.set_login_cookie(token))
@@ -1156,6 +1172,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/stripe/checkout":
             return self.create_stripe_checkout()
 
+        if MULTIUSER and path in (recovery.REQUEST, recovery.RESET):
+            return recovery.handle(self, path, auth_connect, PASSWORD_HASHER)
         if MULTIUSER and path == "/api/auth/register":
             return self.register_user()
         if MULTIUSER and path == "/api/auth/login":
