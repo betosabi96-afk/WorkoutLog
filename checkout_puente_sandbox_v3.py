@@ -1,4 +1,4 @@
-﻿import stripe
+import stripe
 
 from checkout_guardia_stripe import verificar_contrataciones_stripe
 from checkout_reserve_v2 import checkout_reserve
@@ -41,11 +41,12 @@ def preparar_checkout_sandbox_v3(
             "Contratacion pendiente de revision"
         )
 
-    # Reservar mediante PostgreSQL.
+    # Los cierres proceden de Stripe, nunca del formulario del cliente.
     resultado_reserva = checkout_reserve(
         usuario_id,
         billing_url,
-        billing_password
+        billing_password,
+        cierres=guardia["cierres_confirmados"]
     )
 
     def crear_sesion(reserva):
