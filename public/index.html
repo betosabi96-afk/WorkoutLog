@@ -999,6 +999,35 @@
         .auth-actions .auth-btn { flex: 1; }
         .logout-btn { border: 1px solid rgba(255,255,255,.4); background: transparent; color: #fff; border-radius: 10px; padding: 10px 12px; cursor: pointer; font: inherit; }
         .sidebar .logout-btn { width: 100%; margin-top: 25px; }
+        .sidebar #linkPhone { display:flex; align-items:center; justify-content:center; gap:8px;
+            margin-top:20px; min-height:46px; color:#102f3c; background:#74f0dd; border:0; font-weight:700; }
+        .sidebar #linkPhone:not([hidden]) + #appLogout { margin-top:10px; }
+        #phoneDialog { color:var(--text); background:#26384a; border:1px solid #52647a;
+            border-radius:22px; width:min(470px,calc(100% - 24px)); max-height:90vh; max-height:90dvh;
+            overflow:auto; padding:clamp(18px,5vw,28px); margin:auto; box-shadow:var(--shadow); }
+        #phoneDialog::backdrop { background:rgba(6,18,31,.75); }
+        #phoneDialog header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+        #phoneDialog h2 { font-size:23px; margin:4px 0; letter-spacing:-.5px; }
+        #phoneDialog small { color:#74f0dd; font-size:12px; font-weight:700; letter-spacing:1.2px; }
+        #phoneDialog p, #phoneDialog li { color:var(--text-body); font-size:15px; line-height:1.5; }
+        #phoneDialog ol { padding-left:22px; margin:12px 0; }
+        #phoneDialog li { margin-bottom:9px; padding-left:3px; }
+        #phoneDialog li::marker { color:#74f0dd; font-weight:700; }
+        #phoneDialog button { min-height:44px; border:1px solid #71879c; background:transparent; color:white;
+            font-weight:600; border-radius:11px; padding:10px 14px; cursor:pointer; }
+        #phoneDialog button.action { background:#74f0dd; border:0; color:#102f3c; width:100%; }
+        #phoneDialog button:disabled { opacity:.6; cursor:wait; }
+        #phoneDialog button:focus-visible, #linkPhone:focus-visible { outline:3px solid white; outline-offset:3px; }
+        #phoneDialog #phoneStatus { color:#98f5e5; margin:12px 0; }
+        #phoneDialog #phoneStatus:empty { display:none; }
+        #phoneDialog details { border-top:1px solid var(--line); margin-top:18px; padding-top:16px; }
+        #phoneDialog summary { cursor:pointer; color:#98f5e5; font-weight:600; }
+        #phoneDialog code { font:14px/1.5 monospace; overflow-wrap:anywhere; }
+        #phoneDialog input { font-size:16px; width:100%; padding:10px; border-radius:8px; margin-top:8px; }
+        #phoneDialog #phoneList { font-size:14px; color:var(--muted); margin:10px 0; overflow-wrap:anywhere; }
+        #phoneDialog #phoneList p { font-size:14px; margin:6px 0; }
+        #phoneDialog #phoneList button { min-height:44px; padding:6px 12px; font-size:14px; }
+        #phoneDialog .phone-item { padding:10px 0; border-bottom:1px solid var(--line); }
     </style>
 </head>
 
@@ -1089,6 +1118,11 @@
             <a href="#calendar"><span class="nav-icon">□</span> Calendario</a>
             <a href="#history"><span class="nav-icon">≡</span> Historial</a>
         </nav>
+        <button id="linkPhone" class="logout-btn" type="button" aria-haspopup="dialog" hidden>
+            <svg width="16" height="21" viewBox="0 0 16 22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="1.5" y="1.5" width="13" height="19" rx="3"/><path d="M6 17.5h4"/>
+            </svg>Vincular iPhone
+        </button>
         <button id="appLogout" class="logout-btn" type="button">Cerrar sesión</button>
 
     </aside>
@@ -1456,6 +1490,36 @@
 </div>
 
 
+<dialog id="phoneDialog" aria-labelledby="phoneTitle">
+    <header>
+        <div><small>ATAJOS · SANDBOX</small><h2 id="phoneTitle">Vincular iPhone</h2></div>
+        <button type="button" id="phoneClose" autofocus>Cerrar</button>
+    </header>
+    <p>Abre esta página en Safari en tu iPhone. El token permite registrar entrenamientos en tu cuenta de prueba durante 180 días.</p>
+    <button class="action" type="button" id="issuePhone" disabled>Generar token</button>
+    <button class="action" type="button" id="copyPhone" hidden>Copiar token</button>
+    <p role="status" id="phoneStatus"></p>
+    <label id="manualPhone" hidden>Selecciona y copia el token
+        <input type="text" id="phoneValue" readonly autocomplete="off" spellcheck="false" autocapitalize="none">
+    </label>
+    <ol>
+        <li><strong>Genera y copia el token.</strong> Es privado. Solo podrás copiarlo en esta ventana.</li>
+        <li>En <strong>Atajos</strong>, toca <strong>…</strong> en <strong>WorkoutLog - Pruebas</strong>.</li>
+        <li>Reemplaza el contenido de la primera acción <strong>Texto</strong>. Pega solo el token, sin añadir <code>Bearer</code>.</li>
+        <li>Guarda el Atajo y registra un ejercicio de prueba. Comprueba que aparezca en <strong>Historial</strong>.</li>
+    </ol>
+    <details id="phoneHelp">
+        <summary>Revisar la dirección del Atajo</summary>
+        <p>En <strong>Obtener contenido de URL</strong>, verifica que el método sea <strong>POST</strong> y que uses esta dirección de pruebas.</p>
+        <code>https://workoutlog-stripe-sandbox.onrender.com/api/shortcut-workout</code>
+        <p>Conserva <strong>TokenWorkoutLog</strong> y <strong>JSONFinal</strong>. En el encabezado <strong>Authorization</strong> va <code>Bearer</code>, un espacio y la variable <strong>TokenWorkoutLog</strong>.</p>
+    </details>
+    <details id="phoneDevices">
+        <summary id="phoneCount">Accesos activos</summary>
+        <div id="phoneList"></div>
+    </details>
+</dialog>
+
 <div id="editOverlay" class="edit-overlay" hidden>
     <form id="editExerciseForm" class="edit-dialog" aria-label="Editar ejercicio">
         <h2>Editar ejercicio</h2>
@@ -1491,6 +1555,7 @@ let authorizedUserId = null;
 let accessCheckId = 0;
 
 function showAccessView(view) {
+    if (view !== "app") phoneLink.close();
     authScreen.hidden = view === "app";
     workoutApp.hidden = view !== "app";
     authLoading.hidden = view !== "loading";
@@ -1549,6 +1614,7 @@ async function checkAccess() {
         if (membershipResponse.status === 401) { authorizedUserId = null; showAccessView("login"); return; }
         if (membershipResponse.ok && membership.ok && membership.active === true) {
             showAccessView("app");
+            if (onSandbox && location.hash === "#atajos") phoneLink.open();
             activarNavegacionPorScroll();
             await cargarEntrenamientos();
         } else if (membershipResponse.ok && membership.ok && membership.active === false || membershipResponse.status === 402) {
@@ -1579,6 +1645,139 @@ const registerError = document.getElementById("registerError");
 const registerSubmit = document.getElementById("registerSubmit");
 const loginNote = document.getElementById("loginNote");
 const onSandbox = location.origin === sandboxOrigin;
+const phoneLink = (() => {
+    const get = id => document.getElementById(id);
+    const launch = get("linkPhone"), panel = get("phoneDialog"), issue = get("issuePhone");
+    const copy = get("copyPhone"), status = get("phoneStatus"), manual = get("manualPhone");
+    const value = get("phoneValue"), list = get("phoneList"), count = get("phoneCount");
+    const api = "/api/shortcut-tokens";
+    let token = "", epoch = 0, pending = false, timer;
+    launch.hidden = !onSandbox;
+    const active = id => id === epoch && panel.open && !workoutApp.hidden && !!authorizedUserId;
+    const date = s => new Date(s).toLocaleDateString("es-MX", {day:"numeric",month:"short",year:"numeric"});
+    function clearToken() {
+        clearTimeout(timer);
+        token = value.value = "";
+        copy.hidden = manual.hidden = true;
+    }
+    function clear() {
+        ++epoch;
+        clearToken();
+        list.replaceChildren();
+        status.textContent = "";
+        get("phoneDevices").open = get("phoneHelp").open = false;
+    }
+    function close() {
+        if (panel.open) panel.close();
+        clear();
+    }
+    function failure(code) {
+        if (code === 401 || code === 402) { close(); checkAccess(); return; }
+        status.textContent = code === 409 ? "Ya tienes tres accesos. Revisa los dispositivos activos." :
+            "No pudimos confirmar el cambio. Cierra y vuelve a abrir esta ventana para revisar tus accesos.";
+    }
+    async function refresh(id) {
+        issue.disabled = true;
+        try {
+            const {response, result} = await readApi(api, {redirect:"error"});
+            if (!active(id)) return;
+            if (!response.ok || !result.ok || !Array.isArray(result.tokens)) { failure(response.status); return; }
+            const rows = result.tokens.filter(t => !t.revoked_at && Date.parse(t.expires_at) > Date.now());
+            list.replaceChildren();
+            count.textContent = "Accesos activos (" + rows.length + " de 3)";
+            if (!rows.length) list.textContent = "Ningún dispositivo vinculado.";
+            rows.forEach(t => {
+                const item = document.createElement("div");
+                item.className = "phone-item";
+                const title = document.createElement("strong"), info = document.createElement("p");
+                title.textContent = t.label;
+                info.textContent = (t.last_used_at ? "Último uso el " + date(t.last_used_at) : "Sin usar") +
+                    " · Vence el " + date(t.expires_at);
+                const remove = document.createElement("button");
+                remove.type = "button";
+                remove.textContent = "Desvincular";
+                remove.addEventListener("click", () => {
+                    if (active(id) && !pending && !token && confirm("¿Desvincular " + t.label + "? Ese Atajo dejará de guardar entrenamientos.")) {
+                        change(id, t.id);
+                    }
+                });
+                item.append(title, info);
+                if (!token) item.append(remove);
+                list.append(item);
+            });
+            issue.disabled = rows.length >= 3;
+            if (issue.disabled && !token) {
+                get("phoneDevices").open = true;
+                status.textContent = "Ya tienes tres accesos. Desvincula uno para generar otro.";
+            }
+        } catch (_) {
+            if (active(id)) status.textContent = "No pudimos consultar tus accesos. Cierra y vuelve a intentarlo.";
+        }
+    }
+    async function change(id, removeId) {
+        if (pending || !active(id) || token) return;
+        pending = get("phoneClose").disabled = true;
+        issue.disabled = true;
+        status.textContent = removeId ? "Desvinculando…" : "Generando token…";
+        try {
+            const {response, result} = await readApi(api + (removeId ? "/revoke" : ""), {
+                method:"POST", redirect:"error", headers:{"Content-Type":"application/json"},
+                body: JSON.stringify(removeId ? {id:removeId} : {label:"iPhone · " + new Date().toLocaleString("es-MX")})
+            });
+            if (!active(id)) return;
+            if (!response.ok || !result.ok) { failure(response.status); return; }
+            if (removeId) {
+                status.textContent = "Acceso desvinculado.";
+            } else {
+                if (typeof result.token !== "string" || !/^wlsc_[A-Za-z0-9_-]{43}$/.test(result.token)) { failure(0); return; }
+                token = result.token;
+                issue.hidden = true;
+                copy.hidden = false;
+                copy.focus();
+                status.textContent = "Token listo. Cópialo antes de cerrar esta ventana o en los próximos 5 minutos.";
+                timer = setTimeout(() => { if (active(id)) close(); }, 300000);
+            }
+            await refresh(id);
+        } catch (_) {
+            if (active(id)) failure(0);
+        } finally { pending = get("phoneClose").disabled = false; }
+    }
+    function open() {
+        if (!onSandbox || workoutApp.hidden || !authorizedUserId || panel.open || pending) return;
+        clear();
+        count.textContent = "Accesos activos";
+        issue.hidden = false;
+        panel.showModal();
+        refresh(epoch);
+    }
+    launch.addEventListener("click", open);
+    get("phoneClose").addEventListener("click", close);
+    panel.addEventListener("close", () => { if (!panel.open) clear(); });
+    panel.addEventListener("cancel", e => { if (pending) e.preventDefault(); });
+    issue.addEventListener("click", () => { if (!issue.disabled) change(epoch); });
+    copy.addEventListener("click", async () => {
+        if (!token || !panel.open) return;
+        const id = epoch;
+        try {
+            await navigator.clipboard.writeText(token);
+            if (!active(id)) return;
+            value.value = "";
+            manual.hidden = true;
+            status.textContent = "Token copiado. Pégalo en la primera acción Texto de tu Atajo de pruebas.";
+        } catch (_) {
+            if (!active(id)) return;
+            manual.hidden = false;
+            value.value = token;
+            status.textContent = "Safari no pudo copiarlo. Mantén pulsado el texto y elige Copiar.";
+            value.focus();
+            value.select();
+        }
+    });
+    window.addEventListener("pagehide", close);
+    window.addEventListener("hashchange", () => { if (location.hash === "#atajos") open(); });
+    return {open, close};
+})();
+
 openRegister.hidden = !onSandbox;
 
 const recoveryUI = (() => {
@@ -3358,6 +3557,7 @@ async function cargarEntrenamientos() {
                 if (!refreshResponse.ok) return;
                 const sesionesActualizadas = await refreshResponse.json();
                 const estadoActual = JSON.stringify(sesionesActualizadas);
+                if (document.getElementById("phoneDialog").open) return;
                 if (estadoActual !== estadoInicial) {
                     sessionStorage.setItem("workout_filter", filter.value);
                     sessionStorage.setItem("workout_exercise", exerciseFilter.value);
