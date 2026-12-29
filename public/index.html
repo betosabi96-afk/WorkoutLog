@@ -1001,7 +1001,25 @@
         .sidebar .logout-btn { width: 100%; margin-top: 25px; }
         .sidebar #linkPhone { display:flex; align-items:center; justify-content:center; gap:8px;
             margin-top:20px; min-height:46px; color:#102f3c; background:#74f0dd; border:0; font-weight:700; }
-        .sidebar #linkPhone:not([hidden]) + #appLogout { margin-top:10px; }
+        .sidebar { overflow-y:auto; }
+        .sidebar #openRenewal, .sidebar #openRenewal:not([hidden]) + #appLogout { margin-top:10px; min-height:44px; }
+        .sidebar #openRenewal { background:#105da9; border-color:#64caca; font-weight:600; }
+        #renewalDialog { background:#26384a; color:#fff; width:min(440px,calc(100% - 24px));
+            border:1px solid #52647a; border-radius:22px; max-height:90vh; max-height:90dvh;
+            padding:clamp(18px,5vw,28px); margin:auto; box-shadow:var(--shadow); overflow:auto; }
+        #renewalDialog::backdrop { background:rgba(6,18,31,.75); }
+        #renewalDialog header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+        #renewalDialog small { font-size:12px; letter-spacing:1.2px; font-weight:700; color:#74f0dd; }
+        #renewalDialog h2 { font-size:23px; margin:4px 0; letter-spacing:-.5px; }
+        #renewalDialog h3 { font-size:18px; color:#98f5e5; margin:0 0 8px; }
+        #renewalDialog p { margin:0; color:#e2ecf5; font-size:15px; line-height:1.55; }
+        #renewalDialog .renewal-info { background:#30495e; margin:18px 0 8px; padding:16px; border-radius:14px; }
+        #renewalDialog button { padding:10px 14px; border:1px solid #7794ab; border-radius:11px;
+            background:transparent; color:#fff; font:inherit; font-weight:600; min-height:44px; cursor:pointer; }
+        #renewalDialog button:focus-visible { outline:3px solid white; outline-offset:3px; }
+        #renewalDialog > button { width:100%; margin-top:10px; }
+        #renewalDialog #renewalConfirm { background:#74f0dd; color:#102f3c; border:0; }
+        #renewalDialog #renewalConfirm.stop { background:#ffb8ad; color:#4a1715; }
         #phoneDialog { color:var(--text); background:#26384a; border:1px solid #52647a;
             border-radius:22px; width:min(470px,calc(100% - 24px)); max-height:90vh; max-height:90dvh;
             overflow:auto; padding:clamp(18px,5vw,28px); margin:auto; box-shadow:var(--shadow); }
@@ -1123,6 +1141,7 @@
                 <rect x="1.5" y="1.5" width="13" height="19" rx="3"/><path d="M6 17.5h4"/>
             </svg>Vincular iPhone
         </button>
+        <button id="openRenewal" class="logout-btn" type="button" aria-haspopup="dialog" hidden>Mi membresía</button>
         <button id="appLogout" class="logout-btn" type="button">Cerrar sesión</button>
 
     </aside>
@@ -1490,6 +1509,21 @@
 </div>
 
 
+<dialog id="renewalDialog" aria-labelledby="renewalTitle">
+    <header>
+        <div><small>PLAN MENSUAL · SANDBOX</small><h2 id="renewalTitle">Mi membresía</h2></div>
+        <button type="button" id="renewalClose" autofocus>Cerrar</button>
+    </header>
+    <div class="renewal-info" role="status" aria-atomic="true">
+        <h3 id="renewalStatus"></h3>
+        <p id="renewalInfo"></p>
+    </div>
+    <button type="button" id="renewalAction" hidden></button>
+    <button type="button" id="renewalBack" hidden>Volver sin cambios</button>
+    <button type="button" id="renewalConfirm" hidden></button>
+    <button type="button" id="renewalRefresh" hidden>Consultar estado</button>
+</dialog>
+
 <dialog id="phoneDialog" aria-labelledby="phoneTitle">
     <header>
         <div><small>ATAJOS · SANDBOX</small><h2 id="phoneTitle">Vincular iPhone</h2></div>
@@ -1555,6 +1589,7 @@ let authorizedUserId = null;
 let accessCheckId = 0;
 
 function showAccessView(view) {
+    if (view !== "app") renewalPanel.close();
     if (view !== "app") phoneLink.close();
     authScreen.hidden = view === "app";
     workoutApp.hidden = view !== "app";
@@ -1645,6 +1680,94 @@ const registerError = document.getElementById("registerError");
 const registerSubmit = document.getElementById("registerSubmit");
 const loginNote = document.getElementById("loginNote");
 const onSandbox = location.origin === sandboxOrigin;
+const renewalPanel = (() => {
+    const get = id => document.getElementById(id);
+    const launch = get("openRenewal"), panel = get("renewalDialog");
+    const status = get("renewalStatus"), info = get("renewalInfo");
+    const action = get("renewalAction"), confirm = get("renewalConfirm");
+    const back = get("renewalBack"), refresh = get("renewalRefresh"), exit = get("renewalClose");
+    const date = new Intl.DateTimeFormat("es-MX", {timeZone:"America/Tijuana", year:"numeric",
+        month:"long", day:"numeric", hour:"2-digit", minute:"2-digit", hour12:true});
+    let membership = null, epoch = 0, pending = false;
+    launch.hidden = !onSandbox;
+    function reset() {
+        ++epoch;
+        pending = false;
+        membership = null;
+        status.textContent = info.textContent = "";
+        action.hidden = confirm.hidden = back.hidden = refresh.hidden = true;
+    }
+    function close() {
+        reset();
+        if (panel.open) panel.close();
+    }
+    function describe(ask = false) {
+        const ending = membership.cancelAtPeriodEnd;
+        const when = date.format(new Date(membership.periodEnd)) + " (hora de Tijuana)";
+        action.hidden = ask;
+        confirm.hidden = back.hidden = !ask;
+        if (ask) {
+            status.textContent = ending ? "¿Reactivar la renovación?" : "¿Cancelar la renovación?";
+            info.textContent = ending
+                ? "El siguiente pago simulado de $99 MXN será el " + when + ". Después se renovará cada mes."
+                : "Podrás usar WorkoutLog y tus Atajos hasta el " + when + ". Después terminará tu acceso sin otro cobro mensual. Tu historial se conservará.";
+            confirm.textContent = ending ? "Confirmar reactivación" : "Confirmar cancelación";
+            confirm.classList.toggle("stop", !ending);
+            back.focus();
+        } else {
+            status.textContent = ending ? "Renovación cancelada" : "Renovación automática activa";
+            info.textContent = ending
+                ? "Tienes acceso hasta el " + when + ". Puedes reactivar la renovación antes de esa fecha."
+                : "Tu plan de $99 MXN al mes se renovará el " + when + ". Los pagos en Sandbox son simulados.";
+            action.textContent = ending ? "Reactivar renovación" : "Cancelar renovación";
+        }
+    }
+    async function request(change = false) {
+        if (!panel.open || pending || !authorizedUserId || workoutApp.hidden || !onSandbox) return;
+        const user = authorizedUserId;
+        const target = change ? !membership.cancelAtPeriodEnd : null;
+        const options = {redirect:"error"};
+        if (change) Object.assign(options, {method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({cancelAtPeriodEnd:target, revision:membership.revision})});
+        reset();
+        pending = true;
+        const id = epoch;
+        const current = () => id === epoch && panel.open && authorizedUserId === user && !workoutApp.hidden;
+        status.textContent = change ? "Confirmando con Stripe…" : "Consultando tu plan…";
+        exit.focus();
+        try {
+            const {response, result} = await readApi("/api/membership/renewal", options);
+            if (!current()) return;
+            if (response.status === 401 || response.status === 402) { close(); checkAccess(); return; }
+            if (!response.ok || !result.ok || typeof result.cancelAtPeriodEnd !== "boolean"
+                || !result.revision || !Number.isFinite(Date.parse(result.periodEnd))
+                || (change && result.cancelAtPeriodEnd !== target)) throw new Error();
+            membership = result;
+            describe();
+        } catch (_) {
+            if (!current()) return;
+            status.textContent = "Estado sin confirmar";
+            info.textContent = change ? "Consulta el estado antes de volver a confirmar un cambio."
+                : "No pudimos verificar la renovación. Vuelve a consultar en unos momentos.";
+            refresh.hidden = false;
+        } finally {
+            if (id === epoch) pending = false;
+        }
+    }
+    launch.addEventListener("click", () => {
+        if (!onSandbox || workoutApp.hidden || !authorizedUserId || panel.open) return;
+        panel.showModal();
+        request();
+    });
+    action.addEventListener("click", () => { if (membership && !pending) describe(true); });
+    back.addEventListener("click", () => { if (membership && !pending) { describe(); action.focus(); } });
+    confirm.addEventListener("click", () => { if (membership && !confirm.hidden) request(true); });
+    refresh.addEventListener("click", () => request());
+    exit.addEventListener("click", close);
+    panel.addEventListener("close", () => { if (!panel.open) reset(); });
+    window.addEventListener("pagehide", close);
+    return {close};
+})();
 const phoneLink = (() => {
     const get = id => document.getElementById(id);
     const launch = get("linkPhone"), panel = get("phoneDialog"), issue = get("issuePhone");
