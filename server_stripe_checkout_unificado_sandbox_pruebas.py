@@ -463,6 +463,88 @@ def stripe_subscription_snapshot(subscription):
             "status": state, "starts_at": start, "expires_at": end}
 
 
+RENEWAL_PATH = "/api/membership/renewal"
+RENEWAL_ORIGIN = "https://workoutlog-stripe-sandbox.onrender.com"
+
+
+class RenewalConflict(Exception):
+    """La membresía cambió o no se puede administrar de forma inequívoca."""
+
+
+def renewal_state(remote, row, uid):
+    snap = stripe_subscription_snapshot(remote)
+    ending = stripe_field(remote, "cancel_at_period_end")
+    end = snap["expires_at"]
+    custom_end = stripe_field(remote, "cancel_at")
+    if (snap["status"] != "active" or snap["user_id"] != uid
+            or any(snap[k] != row[k] for k in ("stripe_subscription_id", "stripe_customer_id",
+                                              "starts_at", "expires_at"))
+            or not snap["starts_at"] <= datetime.now(timezone.utc) < end
+            or type(ending) is not bool
+            or stripe_field(remote, "schedule") or stripe_field(remote, "pause_collection")
+            or stripe_field(remote, "pending_update")
+            or (custom_end is not None and (not ending or custom_end != int(end.timestamp())))):
+        raise RenewalConflict()
+    item = stripe_field(stripe_field(remote, "items"), "data")[0]
+    price = stripe_field(item, "price")
+    if (stripe_field(price, "unit_amount") != 9900
+            or stripe_field(stripe_field(price, "recurring"), "interval_count") != 1):
+        raise RenewalConflict()
+    return ending
+
+
+def manage_renewal(uid, session, data):
+    """Solo cambia la renovación. La vigencia sigue a cargo del webhook."""
+    with psycopg.connect(BILLING_DATABASE_URL, password=BILLING_DATABASE_PASSWORD,
+                         row_factory=dict_row) as con:
+        con.execute("SET LOCAL ROLE workoutlog_billing")
+        if data is not None:
+            recovery.lock_user(con, uid)
+        rows = con.execute("""
+            SELECT s.stripe_subscription_id, s.stripe_customer_id, s.starts_at,
+                   s.expires_at, p.stripe_price_id
+            FROM public.subscriptions s JOIN public.membership_plans p ON p.id = s.plan_id
+            WHERE s.user_id = %s AND s.status = 'active'
+              AND s.starts_at <= NOW() AND s.expires_at > NOW()
+            LIMIT 2
+        """, (uid,)).fetchall()
+        if len(rows) != 1 or rows[0]["stripe_price_id"] != STRIPE_PRICE_ID:
+            raise RenewalConflict()
+        row = rows[0]
+        sub = row["stripe_subscription_id"]
+        if not isinstance(sub, str) or not re.fullmatch(r"sub_[A-Za-z0-9]+", sub):
+            raise RenewalConflict()
+        end = row["expires_at"].astimezone(timezone.utc).isoformat()
+
+        # Vincular cada confirmación a la sesión, periodo y acción que se mostraron.
+        def signature(target, nonce):
+            msg = json.dumps(["renewal", uid, sub, row["stripe_customer_id"], end, target, nonce])
+            return hmac.new(session.encode(), msg.encode(), hashlib.sha256).hexdigest()
+
+        def read_state():
+            remote = stripe.Subscription.retrieve(sub, api_key=STRIPE_SECRET_KEY)
+            return renewal_state(remote, row, uid)
+
+        if data is not None:
+            target = data["cancelAtPeriodEnd"]
+            nonce, proof = data["revision"].split(".")
+            age = datetime.now(timezone.utc).timestamp() - int(nonce[:10])
+            if not 0 <= age < 600 or not hmac.compare_digest(proof, signature(target, nonce)):
+                raise RenewalConflict()
+        ending = read_state()
+        if data is not None and target != ending:
+            stripe.Subscription.modify(sub, api_key=STRIPE_SECRET_KEY,
+                                       cancel_at_period_end=target,
+                                       idempotency_key="wl-renewal-" + proof)
+            # Incluso si Stripe devolvió una respuesta en caché, verificar el estado actual.
+            ending = read_state()
+            if ending != target:
+                raise RenewalConflict()
+        nonce = str(int(datetime.now(timezone.utc).timestamp())) + secrets.token_hex(12)
+        return {"ok": True, "cancelAtPeriodEnd": ending, "periodEnd": end,
+                "revision": nonce + "." + signature(not ending, nonce)}
+
+
 def recheck_pending_subscription(user_id):
     """Revalidar solo una suscripción pendiente de la sesión actual, sin crear cobros."""
     if not STRIPE_WEBHOOK_ENABLED or not STRIPE_SECRET_KEY.startswith("sk_test_"):
@@ -971,6 +1053,41 @@ class Handler(SimpleHTTPRequestHandler):
             raw.decode("utf-8")
         )
 
+    def membership_renewal(self, change=False):
+        if not self.require_user(mutation=change):
+            return
+        token, source = self.auth_token()
+        if (source != "cookie" or self.headers.get("Host", "").lower() != urlsplit(RENEWAL_ORIGIN).netloc
+                or (change and self.headers.get("Origin") != RENEWAL_ORIGIN)):
+            return self.send_json(403, {"ok": False, "error": "Usa tu sesión web de Sandbox."})
+        if (not MULTIUSER or not COOKIE_SECURE or not STRIPE_WEBHOOK_ENABLED
+                or os.getenv("WORKOUTLOG_PUBLIC_BASE_URL", "").rstrip("/") != RENEWAL_ORIGIN
+                or not STRIPE_SECRET_KEY.startswith("sk_test_") or not STRIPE_PRICE_ID.startswith("price_")
+                or not BILLING_DATABASE_URL or not BILLING_DATABASE_PASSWORD):
+            return self.send_json(503, {"ok": False, "error": "Renovación no disponible."})
+        data = None
+        if change:
+            try:
+                if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                    raise ValueError()
+                data = self.request_json()
+                if (set(data) != {"cancelAtPeriodEnd", "revision"}
+                        or type(data["cancelAtPeriodEnd"]) is not bool
+                        or not isinstance(data["revision"], str)
+                        or not re.fullmatch(r"[0-9]{10}[0-9a-f]{24}[.][0-9a-f]{64}", data["revision"])):
+                    raise ValueError()
+            except (ValueError, RecursionError):
+                return self.send_json(400, {"ok": False, "error": "Confirmación inválida."})
+        try:
+            reply = manage_renewal(str(uuid.UUID(str(ACTIVE_USER.get()))), token, data)
+        except RenewalConflict:
+            return self.send_json(409, {"ok": False, "error": "Vuelve a consultar tu membresía."})
+        except (psycopg.Error, stripe.StripeError, ValueError, RuntimeError, OverflowError,
+                AttributeError, TypeError, KeyError) as exc:
+            print("Renovación no verificada:", type(exc).__name__, flush=True)
+            return self.send_json(503, {"ok": False, "error": "No pudimos verificar tu renovación."})
+        return self.send_json(200, reply)
+
     def do_GET(self):
         ACTIVE_USER.set(None)
         path = urlparse(self.path).path
@@ -993,6 +1110,9 @@ class Handler(SimpleHTTPRequestHandler):
             if not self.require_user():
                 return
             return self.send_json(200, {"ok": True, "userId": ACTIVE_USER.get()})
+
+        if MULTIUSER and path == RENEWAL_PATH:
+            return self.membership_renewal()
 
         if MULTIUSER and path == "/api/membership":
             if not self.require_user():
@@ -1153,6 +1273,9 @@ class Handler(SimpleHTTPRequestHandler):
         path = urlparse(self.path).path
 
 
+
+        if MULTIUSER and path == RENEWAL_PATH:
+            return self.membership_renewal(change=True)
 
         if MULTIUSER and path == "/api/membership/recheck":
             if not self.require_user(mutation=True):
