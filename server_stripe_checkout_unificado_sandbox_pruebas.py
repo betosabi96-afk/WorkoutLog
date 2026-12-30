@@ -20,6 +20,7 @@ import re
 import contextvars
 import threading
 import recovery_sandbox as recovery
+import membership_mail_sandbox as membership_mail
 from http.cookies import SimpleCookie
 from urllib.parse import urlsplit
 
@@ -849,6 +850,11 @@ def process_stripe_event(event):
             INSERT INTO public.stripe_webhook_events (event_id, event_type)
             VALUES (%s, %s)
         """, (event_id, kind))
+    # La sincronización de acceso debe estar confirmada antes de encolar el aviso.
+    try:
+        membership_mail.enqueue(event, subscription, snapshot, stripe_field, stripe_reference)
+    except Exception as exc:
+        print("Aviso Sandbox no encolado", type(exc).__name__, flush=True)
     return "processed"
 
 
@@ -2229,4 +2235,6 @@ if __name__ == "__main__":
     print("==============================")
     print("")
 
+    if MULTIUSER and COOKIE_SECURE:
+        membership_mail.start(auth_connect)
     server.serve_forever()
