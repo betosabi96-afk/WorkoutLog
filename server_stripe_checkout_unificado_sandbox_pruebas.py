@@ -654,7 +654,7 @@ def payment_action(uid, action, checkout_id=None):
             meta["previous"] = old
             session = stripe.checkout.Session.create(
                 api_key=STRIPE_SECRET_KEY, customer=customer, client_reference_id=uid,
-                mode="setup", currency="mxn", payment_method_types=["card"],
+                mode="setup", currency="mxn", allowed_payment_method_types=["card"],
                 metadata=meta, setup_intent_data={"metadata": meta},
                 success_url=RENEWAL_ORIGIN + "/#card={CHECKOUT_SESSION_ID}",
                 cancel_url=RENEWAL_ORIGIN + "/#card-cancel",
