@@ -7,33 +7,36 @@ import queue
 import re
 import threading
 import time
+from datetime import datetime, timezone
+from html import escape
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 ORIGIN = "https://workoutlog-stripe-sandbox.onrender.com"
 MESSAGES = {
     "welcome": (
-        "Tu membresía está activa",
-        "¡Te damos la bienvenida a WorkoutLog! Recibimos tu primer pago de prueba y ya puedes empezar a registrar tus entrenamientos.",
-        "Para registrar tu primera sesión desde el iPhone, entra a WorkoutLog y selecciona «Vincular iPhone».",
+        "Membresía activa",
+        "¡Te damos la bienvenida a WorkoutLog! Recibimos tu primer pago. Ya puedes registrar tus entrenamientos.",
+        "Para registrar tu primera sesión desde el iPhone, selecciona «Vincular iPhone» en tu panel.",
         "Ver mis entrenamientos"),
     "failed": (
-        "Tu renovación está pendiente",
-        "No pudimos procesar el pago de tu renovación mensual. Tu historial sigue guardado y puedes recuperar el acceso sin volver a suscribirte.",
-        "Actualiza tu tarjeta si hace falta y elige «Pagar factura pendiente». Después vuelve a WorkoutLog y pulsa «Verificar pago».",
+        "Pago pendiente",
+        "No pudimos procesar tu renovación. Tu historial sigue guardado y puedes recuperar el acceso sin volver a suscribirte.",
+        "Si hace falta, actualiza tu tarjeta. Elige «Pagar factura pendiente» y luego «Verificar pago» en WorkoutLog.",
         "Revisar el pago"),
     "recovered": (
-        "Pago confirmado y acceso restablecido",
-        "Recibimos el pago pendiente y ya puedes volver a usar WorkoutLog. Tu historial está disponible en la misma cuenta.",
-        "Si todavía ves «Pago pendiente», pulsa «Verificar pago» para actualizar la pantalla. No necesitas pagar otra vez.",
+        "Pago confirmado",
+        "Recibimos el pago pendiente. Ya tienes acceso a tus entrenamientos y puedes volver a usar tus Atajos.",
+        "Si aún ves «Pago pendiente», pulsa «Verificar pago». No necesitas pagar otra vez.",
         "Volver a WorkoutLog"),
     "canceled": (
-        "Renovación automática cancelada",
-        "Desactivamos la renovación automática de tu plan mensual. Puedes seguir usando WorkoutLog y tus Atajos hasta que termine el periodo que ya pagaste.",
-        "En «Mi membresía» puedes consultar la fecha de fin de acceso y reactivar la renovación antes de ese día.",
+        "Renovación cancelada",
+        "Desactivamos la renovación automática. Puedes seguir usando WorkoutLog y tus Atajos hasta que termine el periodo pagado.",
+        "Para continuar después de esa fecha, reactiva la renovación en «Mi membresía» antes de que termine tu acceso.",
         "Consultar mi membresía"),
     "resumed": (
-        "Renovación automática reactivada",
-        "Tu plan mensual volverá a renovarse automáticamente al terminar el periodo actual. Puedes seguir entrenando con la misma cuenta.",
-        "En «Mi membresía» puedes consultar la fecha del próximo pago o cambiar tu decisión antes de la renovación.",
+        "Renovación reactivada",
+        "Tu plan volverá a renovarse automáticamente al terminar este periodo. Puedes seguir entrenando con la misma cuenta.",
+        "Puedes revisar o cambiar la renovación en «Mi membresía».",
         "Consultar mi membresía"),
 }
 
@@ -93,28 +96,102 @@ def classify(event, sub, snapshot, field, ref):
         return ("canceled" if after else "resumed"), ref(event)
 
 
-def message(address, kind, preview=False):
+MONTHS = "ene feb mar abr may jun jul ago sep oct nov dic".split()
+
+
+def facts(kind, cents, start, end, renews):
+    # Nunca presentar el precio mensual como un cargo ni prometer acceso con deuda.
+    if type(cents) is not int or cents <= 0 or not start.tzinfo or not end.tzinfo or end <= start:
+        raise ValueError("Datos de membresía incompletos")
+    try:
+        tz, city = ZoneInfo("America/Tijuana"), "Tijuana"
+    except ZoneInfoNotFoundError:
+        tz, city = timezone.utc, "UTC"
+    a, b = start.astimezone(tz), end.astimezone(tz)
+
+    def day(d):
+        return f"{d.day} {MONTHS[d.month - 1]} {d.year}"
+
+    money = f"\u0024{cents // 100:,}.{cents % 100:02d} MXN"
+    if kind == "failed":
+        return [("Saldo pendiente", money), ("Periodo por cubrir", f"{day(a)} – {day(b)}")]
+    label = "Pago recibido" if kind in ("welcome", "recovered") else "Precio mensual"
+    rows = [(label, money), ("Periodo pagado", f"{day(a)} – {day(b)}")]
+    if renews is not None:
+        rows.append(("Próxima renovación" if renews else "Acceso hasta",
+                     f"{day(b)} · {b:%H:%M} ({city})"))
+    return rows
+
+
+def billing_rows(kind, event, sub, snapshot, field):
+    if kind == "failed":
+        invoice = field(field(event, "data"), "object")
+        cents = field(invoice, "amount_remaining")
+    elif kind in ("welcome", "recovered"):
+        cents = snapshot["paid_mxn_cents"]
+    else:
+        item = field(field(sub, "items"), "data")[0]
+        cents = field(field(item, "price"), "unit_amount")
+    end = snapshot["expires_at"]
+    ending = field(sub, "cancel_at_period_end")
+    cancel_at = field(sub, "cancel_at")
+    renews = None
+    if ending is True and cancel_at in (None, int(end.timestamp())):
+        renews = False
+    elif ending is False and cancel_at is None and field(sub, "collection_method") == "charge_automatically":
+        renews = True
+    return facts(kind, cents, snapshot["starts_at"], end, renews)
+
+
+def sample_rows(kind):
+    # Datos ficticios independientes de cualquier cuenta de Stripe.
+    return facts(kind, 9900, datetime(2026, 12, 29, 20, tzinfo=timezone.utc),
+                 datetime(2027, 1, 29, 20, tzinfo=timezone.utc), kind != "canceled")
+
+
+def message(address, kind, preview=False, rows=()):
     subject, intro, copy, action = MESSAGES[kind]
-    label = "Ejemplo de prueba · Tu membresía personal sigue igual." if preview else "Aviso de tu cuenta de prueba."
-    footer = "WorkoutLog Sandbox · Todos los pagos son simulados."
+    if preview:
+        rows = sample_rows(kind)
+    name = os.getenv("WORKOUTLOG_MEMBERSHIP_FIRST_NAME", "").strip()
+    hello = f"Hola, {name}" if re.fullmatch(r"[^\W\d_]{1,28}", name) else "Hola"
+    label = "Ejemplo con datos ficticios. Tu membresía personal sigue igual." if preview else "Entorno de prueba. Todos los pagos son simulados."
     link = ORIGIN + "/"
-    html = f"""<!doctype html><html lang="es"><body style="background:#edf3f8;margin:0;padding:24px 12px">
-<div style="box-sizing:border-box;max-width:520px;margin:0 auto;background:#fff;color:#203549;font:17px/1.55 Arial,sans-serif;padding:6px 12px 20px">
-<p style="color:#466079;font-size:14px;margin:0 0 18px">{label}</p>
-<p style="margin:0 0 8px">Hola,</p><p style="margin:0">{intro}</p></div>
-<div style="box-sizing:border-box;max-width:520px;margin:auto;background:#203549;color:#fff;border-radius:18px;padding:28px;font:16px/1.6 Arial,sans-serif">
-<strong style="color:#78efda">WorkoutLog &nbsp; / &nbsp; SANDBOX</strong>
-<h1 style="font-size:25px;line-height:1.2">{subject}</h1><p>{copy}</p>
-<a style="display:inline-block;margin:10px 0;background:#78efda;color:#112d3f;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:bold" href="{link}">{action}</a>
-<p style="font-size:13px;color:#c6d7e5">{footer}</p></div></body></html>"""
+    info = "".join(f'<tr><td style="border-top:1px solid #496074;padding:9px 0;font:14px/19px Arial,sans-serif;color:#c9dae8">{escape(k)}<br><strong style="font-size:16px;line-height:22px;color:#ffffff">{escape(v)}</strong></td></tr>' for k, v in rows)
+    footer = "Equipo de WorkoutLog"
+    html = f"""<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
+<style>:root{{color-scheme:light only}}body{{margin:0;-webkit-text-size-adjust:100%}}@media screen and (max-width:440px){{.wl-outer{{padding:10px 6px!important}}.wl-card{{padding:17px!important}}}}</style></head>
+<body style="margin:0;padding:0;background-color:#f0f5f9">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f0f5f9"><tr><td class="wl-outer" align="center" style="padding:22px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:500px;text-align:left;font:16px/23px Arial,sans-serif;color:#19334a">
+<tr><td style="padding:0 6px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td width="34" height="34" align="center" bgcolor="#0869c7" style="background-color:#0869c7;color:#fff;font:bold 20px/34px Arial,sans-serif;border-radius:10px">W</td>
+<td style="font:bold 19px/24px Arial,sans-serif;letter-spacing:-.6px;padding-left:8px;color:#16354e">WorkoutLog</td>
+<td align="right" style="font:bold 11px/16px Arial,sans-serif;color:#076663;letter-spacing:1px">SANDBOX</td>
+</tr></table>
+<p style="font:13px/18px Arial,sans-serif;color:#50667a;margin:10px 0 13px">{label}</p>
+<p style="font:bold 17px/23px Arial,sans-serif;margin:0 0 4px">{escape(hello)}</p>
+<p style="font:16px/23px Arial,sans-serif;margin:0">{intro}</p></td></tr>
+<tr><td class="wl-card" bgcolor="#203549" style="border-radius:16px;border-top:4px solid #53dccd;background-color:#203549;color:#fff;padding:20px 24px">
+<h1 style="font:bold 21px/26px Arial,sans-serif;margin:0 0 12px;color:#fff;letter-spacing:-.4px">{subject}</h1>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">{info}</table>
+<p style="font:15px/21px Arial,sans-serif;color:#edf6ff;margin:6px 0 15px">{copy}</p>
+<a href="{link}" style="display:block;text-align:center;background-color:#78efda;color:#102f42;border-radius:10px;font:bold 16px/21px Arial,sans-serif;text-decoration:none;padding:13px 8px">{action}</a></td></tr>
+<tr><td style="padding:14px 6px 0;font:bold 14px/20px Arial,sans-serif;color:#36546a">{footer}</td></tr>
+</table></td></tr></table></body></html>"""
+    summary = "\n".join(f"{k} · {v}" for k, v in rows)
+    plain = f"WorkoutLog · Sandbox\n{label}\n\n{hello}\n{intro}\n\n{subject}\n{summary}\n\n{copy}\n\n{action}\n{link}\n\n{footer}"
     return {"from": "WorkoutLog Sandbox <onboarding@resend.dev>", "to": [address],
             "subject": ("[Ejemplo Sandbox] " if preview else "[WorkoutLog Sandbox] ") + subject,
-            "text": f"{label}\n\nHola,\n\n{intro}\n\n{subject}\n\n{copy}\n\n{action}\n{link}\n\n{footer}", "html": html}
+            "text": plain, "html": html}
 
 
-def deliver(cfg, kind, identity, preview=False):
+def deliver(cfg, kind, identity, preview=False, rows=()):
     address, key = cfg
-    body = json.dumps(message(address, kind, preview), ensure_ascii=False).encode("utf-8")
+    body = json.dumps(message(address, kind, preview, rows), ensure_ascii=False).encode("utf-8")
     digest = hashlib.sha256(f"{preview}/{kind}/{identity}".encode()).hexdigest()
     headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json",
                "User-Agent": "WorkoutLogSandbox/1.0", "Idempotency-Key": "wl-notice/" + digest}
@@ -142,7 +219,7 @@ _pending = queue.Queue(maxsize=32)
 
 
 def dispatch(job, connect):
-    uid, kind, identity = job
+    uid, kind, identity, rows = job
     cfg = configuration()
     if not cfg:
         return
@@ -150,7 +227,7 @@ def dispatch(job, connect):
         owner = con.execute("SELECT id FROM public.users WHERE id = %s AND lower(email) = %s",
                             (uid, cfg[0])).fetchone()
     if owner and str(owner["id"]) == uid:
-        return deliver(cfg, kind, identity)
+        return deliver(cfg, kind, identity, rows=rows)
 
 
 def enqueue(event, sub, snapshot, field, ref):
@@ -158,7 +235,8 @@ def enqueue(event, sub, snapshot, field, ref):
         return
     notice = classify(event, sub, snapshot, field, ref)
     if notice:
-        _pending.put_nowait((snapshot["user_id"], *notice))
+        rows = billing_rows(notice[0], event, sub, snapshot, field)
+        _pending.put_nowait((snapshot["user_id"], *notice, rows))
 
 
 def send_examples():
@@ -167,7 +245,10 @@ def send_examples():
     cfg = configuration()
     if not cfg or not re.fullmatch(r"[0-9]{10}", issued):
         return
-    for kind in MESSAGES:
+    selection = os.getenv("WORKOUTLOG_MAIL_PREVIEW_KIND", "")
+    if selection not in (*MESSAGES, "all"):
+        return
+    for kind in MESSAGES if selection == "all" else (selection,):
         if not 0 <= time.time() - int(issued) < 600:
             return
         try:

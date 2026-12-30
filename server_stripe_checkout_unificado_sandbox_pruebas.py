@@ -460,6 +460,7 @@ def stripe_subscription_snapshot(subscription):
     else:
         state = "active" if paid else "pending"
     return {"user_id": user_id, "plan_price": STRIPE_PRICE_ID,
+            "paid_mxn_cents": amount if paid else None,
             "stripe_subscription_id": subscription_id, "stripe_customer_id": customer_id,
             "status": state, "starts_at": start, "expires_at": end}
 
