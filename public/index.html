@@ -994,6 +994,13 @@
         .membership-plan .auth-btn:hover { background: #74f0dd; }
         .membership-plan p { font-size: 14px; margin: 12px 0 0; color: #e2ecf5; }
         .membership-plan p:empty { display: none; }
+        #membershipPanel { padding:clamp(18px,5vw,32px); }
+        #pendingPayment .auth-btn { min-height:46px; padding:12px 9px; }
+        #pendingPayment #updateCard { color:#cffbf5; background:transparent; border:1px solid #74dccc; }
+        #pendingPayment #updateCard:hover { background:#34556a; }
+        #pendingPayment #paymentFeedback { color:#9effeb; font-weight:600; }
+        #membershipPanel .auth-actions { flex-wrap:wrap; }
+        #membershipPanel .auth-actions .auth-btn { min-height:44px; flex:1 0 auto; }
         #membershipPanel .auth-actions .auth-btn { border: 1px solid #7994ab; background: transparent; padding: 10px 12px; }
         .auth-actions { display: flex; gap: 12px; flex-wrap: wrap; }
         .auth-actions .auth-btn { flex: 1; }
@@ -1107,6 +1114,15 @@
     <div id="membershipPanel" class="auth-card" hidden>
         <span class="auth-mark">W</span><h1 id="membershipTitle">Estado de membresía</h1>
         <p id="membershipMessage"></p>
+        <div class="membership-plan" id="pendingPayment" hidden>
+            <small>RENOVACIÓN MENSUAL · SANDBOX</small>
+            <strong>$99 MXN</strong>
+            <p>Tu historial sigue guardado. Los pagos son simulados.</p>
+            <button id="payInvoice" class="auth-btn" type="button">Pagar factura pendiente</button>
+            <button id="updateCard" class="auth-btn" type="button">Actualizar método de pago</button>
+            <p>Stripe gestiona tu tarjeta. Al terminar, vuelve a WorkoutLog y pulsa «Verificar pago».</p>
+            <p id="paymentFeedback" role="status" aria-live="polite"></p>
+        </div>
         <div class="membership-plan" id="membershipPlan" hidden>
             <small>Stripe · Modo de prueba</small>
             <strong>$99 MXN al mes</strong>
@@ -1587,6 +1603,7 @@ const membershipPanel = document.getElementById("membershipPanel");
 const workoutApp = document.getElementById("workoutApp");
 let authorizedUserId = null;
 let accessCheckId = 0;
+let sessionRefreshTimer;
 
 function showAccessView(view) {
     if (view !== "app") renewalPanel.close();
@@ -1604,8 +1621,19 @@ const checkoutButton = document.getElementById("membershipCheckout");
 const checkoutStatus = document.getElementById("checkoutStatus");
 let checkoutReturn = new URLSearchParams(location.search).get("checkout");
 const sandboxOrigin = "https://workoutlog-stripe-sandbox.onrender.com";
+const debtPanel = document.getElementById("pendingPayment");
+const paymentFeedback = document.getElementById("paymentFeedback");
+const retryPayment = document.getElementById("membershipRetry");
+let cardReturn = "";
+if (location.origin === sandboxOrigin && /^#card(=|-cancel$)/.test(location.hash)) {
+    cardReturn = location.hash === "#card-cancel" ? "cancel" : location.hash.slice(6);
+    history.replaceState(null, "", location.pathname);
+}
 
 function setMembershipMessage(title, message, allowCheckout = false) {
+    debtPanel.hidden = true;
+    retryPayment.textContent = "Reintentar";
+    paymentFeedback.textContent = "";
     membershipPlan.hidden = !allowCheckout || location.origin !== sandboxOrigin;
     checkoutStatus.textContent = "";
     document.getElementById("membershipTitle").textContent = title;
@@ -1623,7 +1651,52 @@ async function readApi(url, options = {}) {
     try { result = await response.json(); } catch (_) { /* Error HTTP sin JSON */ }
     return { response, result };
 }
-async function checkAccess() {
+function showPaymentDue(note = "") {
+    setMembershipMessage("Pago pendiente", "No pudimos procesar tu renovación. Paga la factura pendiente para recuperar el acceso.");
+    debtPanel.hidden = false;
+    retryPayment.textContent = "Verificar pago";
+    paymentFeedback.textContent = note;
+}
+async function paymentRequest(action, session) {
+    return readApi("/api/membership/payment", {
+        method:"POST", redirect:"error", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action, session})
+    });
+}
+function setPaymentBusy(value) {
+    for (const id of ["payInvoice","updateCard","membershipRetry","membershipLogout"]) {
+        document.getElementById(id).disabled = value;
+    }
+}
+async function openPayment(action) {
+    if (!onSandbox || !authorizedUserId || membershipPanel.hidden || debtPanel.hidden || retryPayment.disabled) return;
+    const epoch = accessCheckId;
+    setPaymentBusy(true);
+    paymentFeedback.textContent = "Consultando tu factura en Stripe…";
+    let leaving = false;
+    try {
+        const {response,result} = await paymentRequest(action);
+        if (epoch !== accessCheckId || debtPanel.hidden) return;
+        if (response.status === 401 || response.status === 409) {
+            await checkAccess(true);
+            return;
+        }
+        if (!response.ok || result.ok !== true || typeof result.url !== "string") throw new Error();
+        const link = new URL(result.url);
+        const origin = action === "card" ? "https://checkout.stripe.com" : "https://invoice.stripe.com";
+        if (link.origin !== origin || link.username || link.password || link.pathname === "/" ||
+                link.href.includes("cs_live_")) throw new Error();
+        window.location.assign(link.href);
+        leaving = true;
+    } catch (_) {
+        if (epoch === accessCheckId) paymentFeedback.textContent = "No pudimos abrir Stripe. Verifica el pago antes de intentarlo otra vez.";
+    } finally {
+        if (!leaving) setPaymentBusy(false);
+    }
+}
+document.getElementById("payInvoice").addEventListener("click", () => openPayment("invoice"));
+document.getElementById("updateCard").addEventListener("click", () => openPayment("card"));
+async function checkAccess(verifyDebt = false) {
     const checkId = ++accessCheckId;
     showAccessView("loading");
     try {
@@ -1640,21 +1713,43 @@ async function checkAccess() {
         }
         if (authorizedUserId && authorizedUserId !== String(session.userId)) clearPreviousUserFilters();
         authorizedUserId = String(session.userId);
+        let cardNote = "";
+        if (cardReturn && onSandbox) {
+            const ref = cardReturn;
+            cardReturn = "";
+            if (ref === "cancel") cardNote = "Cancelaste el cambio de tarjeta.";
+            else {
+                cardNote = "No pudimos confirmar la actualización. Verifica el pago.";
+                if (/^cs_test_[a-zA-Z0-9]{8,160}$/.test(ref)) {
+                    const {response,result} = await paymentRequest("finish", ref);
+                    if (checkId !== accessCheckId) return;
+                    if (response.ok && result.updated === true) {
+                        cardNote = "Método actualizado. La factura sigue pendiente de pago.";
+                    }
+                }
+            }
+        }
         // El retorno de Checkout solo solicita la verificación. El servidor decide el acceso.
-        const verifyPayment = checkoutReturn === "success" && location.origin === sandboxOrigin;
+        const verifyPayment = (checkoutReturn === "success" || verifyDebt === true) && onSandbox;
         const {response: membershipResponse, result: membership} = verifyPayment
             ? await readApi("/api/membership/recheck", {method: "POST"})
             : await readApi("/api/membership");
         if (checkId !== accessCheckId) return;
         if (membershipResponse.status === 401) { authorizedUserId = null; showAccessView("login"); return; }
         if (membershipResponse.ok && membership.ok && membership.active === true) {
+            checkoutReturn = null;
+            debtPanel.hidden = true;
+            if (location.search.includes("checkout=")) history.replaceState(null, "", location.pathname + location.hash);
             showAccessView("app");
             if (onSandbox && location.hash === "#atajos") phoneLink.open();
             activarNavegacionPorScroll();
             await cargarEntrenamientos();
         } else if (membershipResponse.ok && membership.ok && membership.active === false || membershipResponse.status === 402) {
             // El regreso de Stripe nunca concede acceso sin una membresía activa en el servidor.
-            if (checkoutReturn === "success") {
+            if (onSandbox && membership.paymentPending === true) {
+                showPaymentDue(cardNote || (verifyDebt === true
+                    ? "El pago aún no se ha confirmado. Si ya pagaste, espera un momento y vuelve a verificar." : ""));
+            } else if (checkoutReturn === "success") {
                 setMembershipMessage("Confirmando tu membresía", "Aún no recibimos la confirmación del pago. Espera unos segundos y pulsa Reintentar. No vuelvas a pagar.");
             } else {
                 const message = checkoutReturn === "cancel"
@@ -2154,11 +2249,12 @@ checkoutButton.addEventListener("click", async () => {
 });
 window.addEventListener("pageshow", event => {
     if (event.persisted) {
+        setPaymentBusy(false);
         setCheckoutBusy(false);
         checkAccess();
     }
 });
-document.getElementById("membershipRetry").addEventListener("click", checkAccess);
+retryPayment.addEventListener("click", () => checkAccess(!debtPanel.hidden));
 document.getElementById("membershipLogout").addEventListener("click", logoutWorkout);
 document.getElementById("appLogout").addEventListener("click", logoutWorkout);
 
@@ -3660,10 +3756,13 @@ async function cargarEntrenamientos() {
         renderCalendario();
 
         const estadoInicial = JSON.stringify(sessions);
-        setInterval(async () => {
+        clearInterval(sessionRefreshTimer);
+        sessionRefreshTimer = setInterval(async () => {
             if (workoutApp.hidden) return;
             try {
+                const previousCheck = accessCheckId;
                 const refreshResponse = await fetch("/api/sessions", { cache: "no-store" });
+                if (previousCheck !== accessCheckId || workoutApp.hidden) return;
                 if (refreshResponse.status === 401 || refreshResponse.status === 402 || refreshResponse.status === 503) {
                     ++accessCheckId;
                     workoutApp.hidden = true;
@@ -3671,7 +3770,7 @@ async function cargarEntrenamientos() {
                         authorizedUserId = null;
                         showAccessView("login");
                     } else if (refreshResponse.status === 402) {
-                        setMembershipMessage("Membresía no activa", "Tu membresía ya no permite consultar los entrenamientos.", true);
+                        await checkAccess();
                     } else {
                         setMembershipMessage("Servicio no disponible", "No fue posible verificar tus entrenamientos. Intenta nuevamente.");
                     }
