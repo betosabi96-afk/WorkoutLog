@@ -545,6 +545,162 @@ def manage_renewal(uid, session, data):
                 "revision": nonce + "." + signature(not ending, nonce)}
 
 
+PAYMENT_PATH = "/api/membership/payment"
+CARD_PURPOSE = "workoutlog_renewal_card_v1"
+
+
+class PaymentConflict(Exception):
+    """La factura cambió o no se puede atribuir de forma inequívoca."""
+
+
+def has_overdue_subscription(uid):
+    with psycopg.connect(BILLING_DATABASE_URL, password=BILLING_DATABASE_PASSWORD,
+                         row_factory=dict_row) as con:
+        con.execute("SET LOCAL ROLE workoutlog_billing")
+        return bool(con.execute("""
+            SELECT 1 FROM public.subscriptions
+            WHERE user_id = %s AND status = 'past_due' LIMIT 1
+        """, (uid,)).fetchone())
+
+
+def membership_result(uid):
+    active = billing_membership_active(uid)
+    return {"ok": True, "active": active,
+            "paymentPending": not active and has_overdue_subscription(uid)}
+
+
+def require_payment_sandbox():
+    if (not MULTIUSER or not COOKIE_SECURE or not STRIPE_WEBHOOK_ENABLED
+            or os.getenv("WORKOUTLOG_PUBLIC_BASE_URL", "").rstrip("/") != RENEWAL_ORIGIN
+            or not STRIPE_SECRET_KEY.startswith("sk_test_") or not STRIPE_PRICE_ID.startswith("price_")
+            or not STRIPE_WEBHOOK_SECRET.startswith("whsec_")
+            or not BILLING_DATABASE_URL or not BILLING_DATABASE_PASSWORD):
+        raise RuntimeError("Recuperación de pagos no configurada")
+
+
+def pending_invoice(con, uid):
+    """Nunca aceptar un cliente, suscripción, importe ni factura del navegador."""
+    rows = con.execute("""
+        SELECT s.stripe_subscription_id, s.stripe_customer_id, s.status, p.stripe_price_id,
+               s.starts_at, s.expires_at
+        FROM public.subscriptions s JOIN public.membership_plans p ON p.id = s.plan_id
+        WHERE s.user_id = %s AND (s.status = 'past_due'
+            OR (s.status = 'active' AND s.starts_at <= NOW() AND s.expires_at > NOW()))
+        LIMIT 2
+    """, (uid,)).fetchall()
+    if len(rows) != 1 or rows[0]["status"] != "past_due" or rows[0]["stripe_price_id"] != STRIPE_PRICE_ID:
+        raise PaymentConflict()
+    row = rows[0]
+    sid = row["stripe_subscription_id"]
+    if not isinstance(sid, str) or not re.fullmatch(r"sub_[A-Za-z0-9]+", sid):
+        raise PaymentConflict()
+    sub = stripe.Subscription.retrieve(sid, api_key=STRIPE_SECRET_KEY)
+    f = stripe_field
+    if f(sub, "status") not in ("past_due", "unpaid"):
+        raise PaymentConflict()
+    snap = stripe_subscription_snapshot(sub)
+    if (snap["user_id"] != uid or snap["status"] != "past_due"
+            or any(snap[k] != row[k] for k in ("stripe_subscription_id", "stripe_customer_id",
+                                              "starts_at", "expires_at"))
+            or f(sub, "collection_method") != "charge_automatically" or f(sub, "pause_collection")):
+        raise PaymentConflict()
+    item = f(f(sub, "items"), "data")[0]
+    price = f(item, "price")
+    iid = stripe_reference(f(sub, "latest_invoice"))
+    if (not isinstance(iid, str) or not re.fullmatch(r"in_[A-Za-z0-9]+", iid)
+            or f(price, "unit_amount") != 9900 or f(f(price, "recurring"), "interval_count") != 1):
+        raise PaymentConflict()
+    inv = stripe.Invoice.retrieve(iid, api_key=STRIPE_SECRET_KEY)
+    parent = f(f(inv, "parent"), "subscription_details")
+    if (f(inv, "livemode") is not False or f(inv, "id") != iid
+            or stripe_reference(f(inv, "customer")) != row["stripe_customer_id"]
+            or (stripe_reference(f(parent, "subscription")) or stripe_reference(f(inv, "subscription"))) != sid
+            or f(inv, "billing_reason") != "subscription_cycle" or f(inv, "status") != "open"
+            or f(inv, "attempted") is not True or f(inv, "currency") != "mxn"
+            or f(inv, "amount_remaining") != 9900 or f(inv, "amount_due") != 9900
+            or f(inv, "amount_paid") != 0 or not factura_cubre_periodo(
+                inv, sub, item, f(item, "current_period_start"), f(item, "current_period_end"))):
+        raise PaymentConflict()
+    return sub, inv
+
+
+def safe_stripe_link(url, host):
+    if not isinstance(url, str) or any(ord(c) < 33 or c == chr(92) for c in url):
+        raise PaymentConflict()
+    parts = urlsplit(url)
+    if (parts.scheme != "https" or parts.netloc != host or parts.path in ("", "/")
+            or "cs_live_" in url):
+        raise PaymentConflict()
+    return url
+
+
+def payment_action(uid, action, checkout_id=None):
+    require_payment_sandbox()
+    f = stripe_field
+    with psycopg.connect(BILLING_DATABASE_URL, password=BILLING_DATABASE_PASSWORD,
+                         row_factory=dict_row) as con:
+        con.execute("SET LOCAL ROLE workoutlog_billing")
+        recovery.lock_user(con, uid)
+        sub, inv = pending_invoice(con, uid)
+        if action == "invoice":
+            return {"url": safe_stripe_link(f(inv, "hosted_invoice_url"), "invoice.stripe.com")}
+
+        sid, iid = stripe_reference(sub), stripe_reference(inv)
+        customer = stripe_reference(f(sub, "customer"))
+        old = stripe_reference(f(sub, "default_payment_method")) or "none"
+        meta = {"purpose": CARD_PURPOSE, "user": uid, "subscription": sid, "invoice": iid}
+        if action == "card":
+            # Setup no crea una suscripción ni cobra la factura.
+            meta["previous"] = old
+            session = stripe.checkout.Session.create(
+                api_key=STRIPE_SECRET_KEY, customer=customer, client_reference_id=uid,
+                mode="setup", currency="mxn", payment_method_types=["card"],
+                metadata=meta, setup_intent_data={"metadata": meta},
+                success_url=RENEWAL_ORIGIN + "/#card={CHECKOUT_SESSION_ID}",
+                cancel_url=RENEWAL_ORIGIN + "/#card-cancel",
+                idempotency_key="wl-card-" + secrets.token_hex(24))
+            if (f(session, "livemode") is not False or f(session, "mode") != "setup"
+                    or stripe_reference(f(session, "customer")) != customer
+                    or not str(f(session, "id")).startswith("cs_test_")):
+                raise PaymentConflict()
+            return {"url": safe_stripe_link(f(session, "url"), "checkout.stripe.com")}
+
+        if action != "finish" or not re.fullmatch(r"cs_test_[A-Za-z0-9]{8,160}", checkout_id or ""):
+            raise PaymentConflict()
+        session = stripe.checkout.Session.retrieve(checkout_id, expand=["setup_intent"],
+                                                   api_key=STRIPE_SECRET_KEY)
+        intent = f(session, "setup_intent")
+        previous = f(f(session, "metadata"), "previous")
+        if (f(session, "id") != checkout_id or f(session, "client_reference_id") != uid
+                or f(session, "mode") != "setup" or f(session, "status") != "complete"
+                or f(intent, "status") != "succeeded" or not previous
+                or f(f(intent, "metadata"), "previous") != previous):
+            raise PaymentConflict()
+        for obj in (session, intent):
+            if (f(obj, "livemode") is not False or stripe_reference(f(obj, "customer")) != customer
+                    or any(f(f(obj, "metadata"), k) != v for k, v in meta.items())):
+                raise PaymentConflict()
+        card = stripe_reference(f(intent, "payment_method"))
+        if not isinstance(card, str) or not re.fullmatch(r"pm_[A-Za-z0-9]+", card):
+            raise PaymentConflict()
+        if old == card:
+            return {"updated": True}
+        if previous != old:
+            raise PaymentConflict()
+        pm = stripe.PaymentMethod.retrieve(card, api_key=STRIPE_SECRET_KEY)
+        if (f(pm, "livemode") is not False or f(pm, "type") != "card" or f(pm, "id") != card
+                or stripe_reference(f(pm, "customer")) != customer):
+            raise PaymentConflict()
+        stripe.Subscription.modify(sid, default_payment_method=card, api_key=STRIPE_SECRET_KEY,
+                                   idempotency_key="wl-save-" + hash_token(checkout_id))
+        fresh = stripe.Subscription.retrieve(sid, api_key=STRIPE_SECRET_KEY)
+        if (f(fresh, "livemode") is not False or stripe_reference(fresh) != sid
+                or stripe_reference(f(fresh, "customer")) != customer
+                or stripe_reference(f(fresh, "default_payment_method")) != card):
+            raise PaymentConflict()
+        return {"updated": True}
+
+
 def recheck_pending_subscription(user_id):
     """Revalidar solo una suscripción pendiente de la sesión actual, sin crear cobros."""
     if not STRIPE_WEBHOOK_ENABLED or not STRIPE_SECRET_KEY.startswith("sk_test_"):
@@ -553,9 +709,9 @@ def recheck_pending_subscription(user_id):
                          row_factory=dict_row) as con:
         con.execute("SET LOCAL ROLE workoutlog_billing")
         rows = con.execute("""
-            SELECT s.id, s.stripe_subscription_id, s.stripe_customer_id, s.plan_id
+            SELECT s.id, s.stripe_subscription_id, s.stripe_customer_id, s.plan_id, s.status
             FROM public.subscriptions s JOIN public.membership_plans p ON p.id = s.plan_id
-            WHERE s.user_id = %s AND s.status = 'pending'
+            WHERE s.user_id = %s AND s.status IN ('pending', 'past_due')
               AND s.stripe_subscription_id IS NOT NULL AND s.stripe_customer_id IS NOT NULL
               AND s.starts_at <= NOW() AND s.expires_at > NOW()
               AND p.stripe_price_id = %s
@@ -578,11 +734,11 @@ def recheck_pending_subscription(user_id):
         # Nunca sobreescribir una cancelación ni una actualización concurrente del webhook.
         con.execute("""
             UPDATE public.subscriptions SET status = 'active', updated_at = NOW()
-            WHERE id = %s AND user_id = %s AND plan_id = %s AND status = 'pending'
+            WHERE id = %s AND user_id = %s AND plan_id = %s AND status = %s
               AND stripe_subscription_id = %s AND stripe_customer_id = %s
               AND starts_at = %s AND expires_at = %s AND starts_at <= NOW() AND expires_at > NOW()
               AND canceled_at IS NULL
-        """, (row["id"], user_id, row["plan_id"], sub_id, row["stripe_customer_id"],
+        """, (row["id"], user_id, row["plan_id"], row["status"], sub_id, row["stripe_customer_id"],
               snap["starts_at"], snap["expires_at"]))
 
 
@@ -602,6 +758,18 @@ def process_stripe_event(event):
         raise ValueError("Evento ajeno a Sandbox")
     if not STRIPE_SECRET_KEY.startswith("sk_test_") or not STRIPE_PRICE_ID.startswith("price_"):
         raise RuntimeError("Stripe Sandbox no configurado")
+    if kind == "checkout.session.completed":
+        session = stripe_field(stripe_field(event, "data"), "object")
+        if stripe_field(session, "mode") == "setup":
+            meta = stripe_field(session, "metadata")
+            if stripe_field(meta, "purpose") != CARD_PURPOSE:
+                return "ignored"
+            try:
+                uid = str(uuid.UUID(str(stripe_field(meta, "user"))))
+                payment_action(uid, "finish", stripe_field(session, "id"))
+                return "card_updated"
+            except PaymentConflict:
+                return "obsolete"
     subscription_id = stripe_event_subscription_id(event)
     if not subscription_id or not subscription_id.startswith("sub_"):
         raise RuntimeError("Evento sin referencia a suscripcion; reintentar")
@@ -1053,6 +1221,33 @@ class Handler(SimpleHTTPRequestHandler):
             raw.decode("utf-8")
         )
 
+    def payment_recovery(self):
+        if not self.require_user(mutation=True):
+            return
+        if (self.auth_token()[1] != "cookie" or self.headers.get("Origin") != RENEWAL_ORIGIN
+                or self.headers.get("Host", "").lower() != urlsplit(RENEWAL_ORIGIN).netloc
+                or self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json"):
+            return self.send_json(403, {"ok": False, "error": "Usa tu sesión web de Sandbox."})
+        try:
+            data = self.request_json()
+            action = data.get("action")
+            fields = {"action", "session"} if action == "finish" else {"action"}
+            if (action not in ("invoice", "card", "finish") or set(data) != fields
+                    or not isinstance(data.get("session", ""), str)):
+                raise ValueError()
+        except (ValueError, RecursionError):
+            return self.send_json(400, {"ok": False, "error": "Solicitud inválida."})
+        try:
+            uid = str(uuid.UUID(str(ACTIVE_USER.get())))
+            result = payment_action(uid, action, data.get("session"))
+        except PaymentConflict:
+            return self.send_json(409, {"ok": False, "error": "Verifica el estado de tu factura."})
+        except (stripe.StripeError, psycopg.Error, ValueError, RuntimeError, TypeError,
+                OverflowError, AttributeError, KeyError) as exc:
+            print("Factura no disponible:", type(exc).__name__, flush=True)
+            return self.send_json(503, {"ok": False, "error": "No pudimos verificar la factura."})
+        return self.send_json(200, {"ok": True, **result})
+
     def membership_renewal(self, change=False):
         if not self.require_user(mutation=change):
             return
@@ -1118,8 +1313,7 @@ class Handler(SimpleHTTPRequestHandler):
             if not self.require_user():
                 return
             try:
-                active = billing_membership_active(ACTIVE_USER.get())
-                return self.send_json(200, {"ok": True, "active": active})
+                return self.send_json(200, membership_result(ACTIVE_USER.get()))
             except (psycopg.Error, RuntimeError) as exc:
                 print("ERROR consultando membresía:", type(exc).__name__, str(exc), flush=True)
 
@@ -1182,6 +1376,8 @@ class Handler(SimpleHTTPRequestHandler):
             )
 
         try:
+            if has_overdue_subscription(user_id):
+                return self.send_json(409, {"ok": False, "error": "Hay una factura pendiente."})
             from checkout_puente_sandbox_v4 import (
                 preparar_checkout_sandbox_v4
             )
@@ -1277,6 +1473,9 @@ class Handler(SimpleHTTPRequestHandler):
         if MULTIUSER and path == RENEWAL_PATH:
             return self.membership_renewal(change=True)
 
+        if MULTIUSER and path == PAYMENT_PATH:
+            return self.payment_recovery()
+
         if MULTIUSER and path == "/api/membership/recheck":
             if not self.require_user(mutation=True):
                 return
@@ -1284,7 +1483,7 @@ class Handler(SimpleHTTPRequestHandler):
                 user_id = ACTIVE_USER.get()
                 if not billing_membership_active(user_id):
                     recheck_pending_subscription(user_id)
-                return self.send_json(200, {"ok": True, "active": billing_membership_active(user_id)})
+                return self.send_json(200, membership_result(user_id))
             except (psycopg.Error, RuntimeError, ValueError, stripe.StripeError, OverflowError) as exc:
                 print("Revisión de membresía no disponible:", type(exc).__name__, flush=True)
                 return self.send_json(503, {"ok": False, "error": "Verificación pendiente"})
