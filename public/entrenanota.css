@@ -12,6 +12,13 @@
 #phoneDialog #phoneValue{background:#071b2d;color:white;border:1px solid #59758c}
 #phoneDialog #phoneBack{border:0;color:#c8dced}
 #phoneDialog #phoneStatus{font-size:14px}
+#phoneDialog #phonePasteHelp{margin:4px 0 8px;padding:0;border:0}
+#phoneDialog #phonePasteHelp summary{padding:11px 0;min-height:44px;line-height:1.4}
+#phoneDialog #phonePasteHelp:not([hidden]):not([open]) + #phoneSelect{display:none}
+#phoneDialog #phonePasteHelp strong{color:white}
+#phoneDialog #phoneSelect{margin:0 0 10px;white-space:normal}
+#phoneDialog #manualPhone{color:#ffda97;font-size:14px}
+#phoneDialog #phoneValue{box-sizing:border-box;user-select:text;-webkit-user-select:text}
 :root{--navy:#10263b;--deep:#081b2c;--mint:#5ee5cb;--slate-900:var(--deep);--blue-400:#b4d6f4;--title-section:white;--title-card:var(--mint);--text-accent:var(--mint);--surface-2:#0b2134;--surface-3:#143b46;--line:#ffffff20;--shadow:none}
 body{background:var(--deep);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
 button,input,select{font-family:inherit}

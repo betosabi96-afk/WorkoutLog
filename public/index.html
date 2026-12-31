@@ -1557,7 +1557,16 @@
     <button class="action" type="button" id="issuePhone" hidden disabled>Generar código privado</button>
     <button class="action" type="button" id="copyPhone" hidden>Copiar código</button>
     <p role="status" id="phoneStatus"></p>
-    <label id="manualPhone" hidden>Selecciona y copia tu código
+    <details id="phonePasteHelp" hidden>
+        <summary>¿No aparece «Pegar»?</summary>
+        <ol>
+            <li>En Safari, toca <strong>Volver a copiar</strong>. Deja esta página abierta.</li>
+            <li>Regresa a <strong>Atajos</strong> sin volver a instalarlo. Toca el campo <strong>Texto</strong> y luego el cursor azul.</li>
+            <li>Si solo ves «Autorrelleno», coloca tres dedos juntos sobre la pantalla y sepáralos para pegar.</li>
+        </ol>
+    </details>
+    <button id="phoneSelect" type="button" hidden>Mostrar código para copiar a mano</button>
+    <label id="manualPhone" hidden>Código privado · No lo compartas
         <input type="text" id="phoneValue" readonly autocomplete="off" spellcheck="false" autocapitalize="none">
     </label>
     <button id="phoneManualDone" type="button" hidden>Ya copié el código</button>
@@ -1880,6 +1889,7 @@ const phoneLink = (() => {
     const canInstall = onSandbox && /^[0-9a-f]{32}$/i.test(shortcutId);
     const install = get("phoneInstall"), check = get("phoneCheck");
     const manualDone = get("phoneManualDone"), back = get("phoneBack");
+    const pasteHelp = get("phonePasteHelp"), selectCode = get("phoneSelect");
     let mode = "", deviceId = "", checking = false;
     function guide(step, title, text) {
         panel.dataset.step = String(step);
@@ -1906,18 +1916,37 @@ const phoneLink = (() => {
         guide(1, "Crea tu código privado", "Este código permite guardar entrenamientos en tu cuenta durante 180 días. No lo compartas. Si tu Atajo ya funciona, no necesitas otro.");
         if (!issue.disabled) issue.focus();
     }
-    function afterCopy() {
-        manualDone.hidden = true;
+    function hideManual() {
+        value.value = "";
+        manual.hidden = manualDone.hidden = true;
+        selectCode.hidden = true;
+    }
+    function showManual() {
+        if (!active(epoch) || !token || copy.hidden || selectCode.hidden) return;
+        pasteHelp.open = false;
+        pasteHelp.hidden = selectCode.hidden = true;
+        install.hidden = check.hidden = true;
+        manual.hidden = manualDone.hidden = false;
+        status.textContent = "Mantén pulsado el código, selecciona todo y toca «Copiar».";
+        value.value = token;
+        value.focus();
+        value.select();
+    }
+    function afterCopy(manually = false) {
+        const retry = panel.dataset.step === "3";
+        hideManual();
+        pasteHelp.hidden = pasteHelp.open = selectCode.hidden = false;
         if (mode === "new" && canInstall) {
             install.href = "https://www.icloud.com/shortcuts/" + shortcutId;
             install.hidden = false;
-            guide(3, "Instala Entrenanota", "Toca «Instalar Entrenanota» y agrega el Atajo. En «Configurar este atajo», pega el código y pulsa «Listo». Registra un ejercicio desde el Atajo y vuelve aquí para comprobar la conexión.");
+            guide(3, "Instala Entrenanota", "En Atajos, toca «Configurar atajo». Pega el código en «Texto» y pulsa «Listo». Luego registra un ejercicio y vuelve aquí.");
         } else {
             guide(3, "Conecta tu Atajo", "En Atajos, toca … en tu copia de pruebas. Pega el código en la primera acción Texto y guarda. Ejecuta el Atajo, registra un ejercicio y vuelve aquí.");
         }
         check.hidden = !deviceId;
         copy.textContent = "Volver a copiar";
-        status.textContent = "Código copiado. Pégalo solo en tu Atajo de Entrenanota.";
+        status.textContent = retry ? "Si ya abriste Atajos, vuelve ahí y pega el código. No necesitas reinstalarlo." :
+            manually ? "Pega el código solo en tu Atajo." : "Código copiado. Pégalo solo en tu Atajo.";
     }
     let token = "", epoch = 0, pending = false, timer;
     launch.hidden = !onSandbox;
@@ -1925,8 +1954,11 @@ const phoneLink = (() => {
     const date = s => new Date(s).toLocaleDateString("es-MX", {day:"numeric",month:"short",year:"numeric"});
     function clearToken() {
         clearTimeout(timer);
-        token = value.value = "";
-        copy.hidden = manual.hidden = true;
+        token = "";
+        copy.disabled = false;
+        hideManual();
+        pasteHelp.open = false;
+        pasteHelp.hidden = copy.hidden = true;
     }
     function clear() {
         ++epoch;
@@ -2027,9 +2059,10 @@ const phoneLink = (() => {
     get("phoneNew").addEventListener("click", () => selectMode("new"));
     get("phoneExisting").addEventListener("click", () => selectMode("existing"));
     back.addEventListener("click", () => { if (!pending && !token) startGuide(); });
-    manualDone.addEventListener("click", () => { if (panel.open && token && !manual.hidden) {
-        value.value = ""; manual.hidden = true; afterCopy();
-    }});
+    selectCode.addEventListener("click", showManual);
+    manualDone.addEventListener("click", () => {
+        if (active(epoch) && token && !manual.hidden) afterCopy(true);
+    });
     check.addEventListener("click", async () => {
         const id = epoch, target = deviceId;
         if (!active(id) || !target || checking || check.hidden) return;
@@ -2062,21 +2095,22 @@ const phoneLink = (() => {
     panel.addEventListener("cancel", e => { if (pending) e.preventDefault(); });
     issue.addEventListener("click", () => { if (!issue.disabled) change(epoch); });
     copy.addEventListener("click", async () => {
-        if (!token || !panel.open) return;
+        if (!token || !panel.open || copy.disabled) return;
         const id = epoch;
+        copy.disabled = true;
         try {
             await navigator.clipboard.writeText(token);
             if (!active(id) || !token) return;
-            value.value = "";
-            manual.hidden = true;
             afterCopy();
         } catch (_) {
             if (!active(id) || !token) return;
-            manual.hidden = manualDone.hidden = false;
-            value.value = token;
-            status.textContent = "Safari no pudo copiarlo. Mantén pulsado el texto y elige Copiar.";
-            value.focus();
-            value.select();
+            hideManual();
+            pasteHelp.open = false;
+            pasteHelp.hidden = true;
+            selectCode.hidden = false;
+            status.textContent = "Falló la copia automática. Toca «Mostrar código» para copiarlo a mano.";
+        } finally {
+            if (id === epoch) copy.disabled = false;
         }
     });
     window.addEventListener("pagehide", close);
