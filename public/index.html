@@ -4,18 +4,21 @@
     <meta charset="UTF-8">
     <meta name="referrer" content="no-referrer">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WorkoutLog · Dashboard</title>
+    <title>Entrenanota · Sandbox</title>
+    <meta name="theme-color" content="#081b2c">
+    <link rel="icon" href="./entrenanota-icono.png">
+    <link rel="apple-touch-icon" href="./entrenanota-icono.png">
 
     <style>
         :root {
             /* Nueva paleta */
-            --slate-900: #2D3F54;
+            --slate-900: #081B2C;
             --slate-700: #52647A;
-            --green: #73CC80;
-            --blue-800: #004C94;
-            --blue-600: #006ECF;
-            --blue-400: #3C93FA;
-            --cyan: #00D4C6;
+            --green: #5EE5CB;
+            --blue-800: #14364A;
+            --blue-600: #176E75;
+            --blue-400: #80C8F3;
+            --cyan: #5EE5CB;
             --teal-500: #0FA69D;
             --teal-700: #028183;
 
@@ -24,9 +27,9 @@
 
             /* Jerarquía tipográfica */
             --title-main: #ffffff;
-            --title-section: #73CC80;
-            --title-card: #00D4C6;
-            --text-accent: #3C93FA;
+            --title-section: #5EE5CB;
+            --title-card: #5EE5CB;
+            --text-accent: #80C8F3;
             --text-label: rgba(255,255,255,.78);
             --text-body: rgba(255,255,255,.90);
             --muted: rgba(255,255,255,.68);
@@ -34,8 +37,8 @@
 
             --line: rgba(255,255,255,.13);
             --surface: rgba(255,255,255,.06);
-            --surface-2: rgba(0,76,148,.18);
-            --surface-3: rgba(0,212,198,.10);
+            --surface-2: rgba(9,31,49,.18);
+            --surface-3: rgba(94,229,203,.10);
             --shadow: 0 18px 50px rgba(0,0,0,.20);
         }
 
@@ -53,7 +56,7 @@
             font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
                          "Segoe UI", sans-serif;
             color: var(--text);
-            background: #2D3F54;
+            background: #081B2C;
         }
 
         button,
@@ -77,7 +80,7 @@
             top: 0;
             height: 100vh;
             padding: 28px 20px;
-            background: #004C94;
+            background: #14364A;
             border-right: 1px solid var(--line);
         }
 
@@ -97,7 +100,7 @@
             font-weight: 900;
             font-size: 20px;
             background: var(--blue-600);
-            box-shadow: 0 10px 28px rgba(60,147,250,.22);
+            box-shadow: 0 10px 28px rgba(94,229,203,.22);
         }
 
         .brand-copy strong {
@@ -122,18 +125,18 @@
             gap: 10px;
             padding: 12px 13px;
             border-radius: 12px;
-            color: #00D4C6;
+            color: #5EE5CB;
             transition: .2s ease;
         }
 
         .nav a:hover {
             color: var(--title-section);
-            background: rgba(60,147,250,.12);
+            background: rgba(94,229,203,.12);
         }
 
         .nav a.active {
             color: var(--white);
-            background: rgba(60,147,250,.22);
+            background: rgba(94,229,203,.22);
             box-shadow: inset 3px 0 0 var(--cyan);
         }
 
@@ -185,7 +188,7 @@
 
         .card {
             border: 1px solid var(--line);
-            background: #34495F;
+            background: #10263B;
             border-radius: 18px;
             box-shadow: var(--shadow);
         }
@@ -196,7 +199,7 @@
         }
 
         .stat-label {
-            color: #3C93FA;
+            color: #80C8F3;
             font-size: 13px;
             font-weight: 800;
             margin-bottom: 18px;
@@ -305,7 +308,7 @@
         .activity-day.done .activity-circle {
             color: var(--white);
             border-color: var(--blue-600);
-            background: #34495F;
+            background: #10263B;
             box-shadow: 0 8px 22px rgba(2,59,230,.22);
         }
 
@@ -357,7 +360,7 @@
             padding: 22px;
             border: 1px solid var(--line);
             border-radius: 18px;
-            background: #34495F;
+            background: #10263B;
             box-shadow: var(--shadow);
         }
 
@@ -382,7 +385,7 @@
         .field label {
             display: block;
             margin-bottom: 7px;
-            color: #3C93FA;
+            color: #80C8F3;
             font-size: 12px;
             font-weight: 800;
             text-transform: uppercase;
@@ -401,7 +404,7 @@
 
         select:focus {
             border-color: var(--blue-600);
-            box-shadow: 0 0 0 3px rgba(0,212,198,.15);
+            box-shadow: 0 0 0 3px rgba(94,229,203,.15);
         }
 
         .progress-summary {
@@ -419,7 +422,7 @@
         }
 
         .summary-label {
-            color: #73CC80;
+            color: #5EE5CB;
             font-size: 12px;
             font-weight: 800;
         }
@@ -441,8 +444,8 @@
         .progress-entry {
             padding: 12px;
             border-radius: 11px;
-            background: rgba(0,76,148,.26);
-            border: 1px solid rgba(0,212,198,.16);
+            background: rgba(9,31,49,.26);
+            border: 1px solid rgba(94,229,203,.16);
             color: var(--text-body);
             font-size: 13px;
         }
@@ -494,7 +497,7 @@
         .calendar-toolbar h2 {
             margin: 0;
             text-align: center;
-            color: #00D4C6;
+            color: #5EE5CB;
             font-weight: 800;
         }
 
@@ -517,7 +520,7 @@
         }
 
         .calendar-weekdays {
-            color: #3C93FA;
+            color: #80C8F3;
             font-size: 12px;
             text-align: center;
             margin-bottom: 8px;
@@ -540,13 +543,13 @@
         }
 
         .calendar-day.has-workout {
-            border-color: rgba(0,212,198,.42);
+            border-color: rgba(94,229,203,.42);
             background: rgba(0,129,131,.30);
         }
 
         .calendar-day.selected {
             outline: 2px solid var(--blue-600);
-            background: rgba(60,147,250,.22);
+            background: rgba(94,229,203,.22);
         }
 
         .day-number {
@@ -614,7 +617,7 @@
         .session-head h3 {
             margin: 0;
             font-size: 19px;
-            color: #00D4C6;
+            color: #5EE5CB;
         }
 
         .meta {
@@ -632,7 +635,7 @@
         .exercise {
             padding: 13px 14px;
             border-radius: 11px;
-            background: rgba(0,76,148,.28);
+            background: rgba(9,31,49,.28);
             border: 1px solid rgba(255,255,255,.08);
         }
 
@@ -678,18 +681,18 @@
         }
 
 .activity-day.done .activity-circle {
-            background: #34495F;
+            background: #10263B;
             border-color: var(--cyan);
         }
 
         .calendar-day.has-workout {
-            border-color: rgba(0,212,198,.42);
+            border-color: rgba(94,229,203,.42);
             background: rgba(2,129,131,.30);
         }
 
         .calendar-day.selected {
             outline: 2px solid var(--cyan);
-            background: rgba(0,212,198,.18);
+            background: rgba(94,229,203,.18);
         }
 
 
@@ -717,7 +720,7 @@
             padding: 16px;
             border-radius: 14px;
             border: 1px solid var(--line);
-            background: #34495F;
+            background: #10263B;
         }
 
         .monthly-stat-label {
@@ -751,7 +754,7 @@
         .monthly-chart-card {
             border: 1px solid var(--line);
             border-radius: 15px;
-            background: #34495F;
+            background: #10263B;
             padding: 18px;
         }
 
@@ -946,52 +949,52 @@
             }
         }
 
-        .edit-exercise-btn { display:block; margin-top:12px; padding:7px 12px; border:1px solid rgba(0,212,198,.5); border-radius:8px; background:#004C94; color:white; cursor:pointer; font-weight:700; }
-        .edit-exercise-btn:hover { background:#006ECF; }
+        .edit-exercise-btn { display:block; margin-top:12px; padding:7px 12px; border:1px solid rgba(94,229,203,.5); border-radius:8px; background:#14364A; color:white; cursor:pointer; font-weight:700; }
+        .edit-exercise-btn:hover { background:#176E75; }
         .edit-overlay { position:fixed; inset:0; z-index:9999; padding:18px; background:rgba(0,0,0,.77); display:flex; align-items:center; justify-content:center; }
         .edit-overlay[hidden] { display:none; }
-        .edit-dialog { background:#34495F; border:1px solid #52647A; border-radius:18px; padding:22px; width:min(460px,100%); max-height:90vh; overflow:auto; color:white; }
-        .edit-dialog h2 { color:#73CC80; margin:0 0 14px; }
+        .edit-dialog { background:#10263B; border:1px solid #52647A; border-radius:18px; padding:22px; width:min(460px,100%); max-height:90vh; overflow:auto; color:white; }
+        .edit-dialog h2 { color:#5EE5CB; margin:0 0 14px; }
         .edit-dialog label { display:block; margin:12px 0 5px; color:#e8f0f6; font-size:14px; }
         .edit-dialog input, .edit-dialog select { width:100%; padding:10px; border-radius:9px; border:1px solid #71879c; background:#26384A; color:white; font:inherit; }
         .edit-fields { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
         .edit-actions { display:flex; gap:12px; justify-content:flex-end; margin-top:20px; }
         .edit-actions button { cursor:pointer; border:0; border-radius:9px; padding:11px 15px; font:inherit; font-weight:700; color:white; background:#52647A; }
-        .edit-actions button[type=submit] { background:#006ECF; }
+        .edit-actions button[type=submit] { background:#176E75; }
         #editError { color:#ffb1b1; min-height:1.2em; margin-top:10px; }
 
         /* Acceso multiusuario: interfaz oculta hasta verificar sesión y membresía. */
         [hidden] { display: none !important; }
-        .auth-screen { min-height: 100vh; padding: 28px 16px; display: grid; place-items: center; background: #2D3F54; }
-        .auth-card { width: min(440px, 100%); padding: 32px; background: #34495F; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); }
-        .auth-mark { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 13px; background: #006ECF; font-size: 24px; font-weight: 900; }
+        .auth-screen { min-height: 100vh; padding: 28px 16px; display: grid; place-items: center; background: #081B2C; }
+        .auth-card { width: min(440px, 100%); padding: 32px; background: #10263B; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); }
+        .auth-mark { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 13px; background: #176E75; font-size: 24px; font-weight: 900; }
         .auth-card h1 { color: #fff; font-size: 27px; margin: 19px 0 8px; }
         .auth-card p { color: var(--text-label); line-height: 1.55; }
         .auth-card label { display: block; color: var(--text-body); font-size: 14px; font-weight: 650; margin: 16px 0 6px; }
         .auth-card input { display: block; width: 100%; padding: 12px; border: 1px solid #71879c; border-radius: 10px; background: #26384A; color: white; font: inherit; }
-        .auth-card input:focus-visible, .auth-btn:focus-visible, .logout-btn:focus-visible { outline: 3px solid #00D4C6; outline-offset: 2px; }
-        .auth-btn { border: none; margin-top: 18px; border-radius: 10px; padding: 12px 18px; background: #006ECF; color: #fff; font: inherit; font-weight: 750; cursor: pointer; }
+        .auth-card input:focus-visible, .auth-btn:focus-visible, .logout-btn:focus-visible { outline: 3px solid #5EE5CB; outline-offset: 2px; }
+        .auth-btn { border: none; margin-top: 18px; border-radius: 10px; padding: 12px 18px; background: #176E75; color: #fff; font: inherit; font-weight: 750; cursor: pointer; }
         .auth-btn:disabled { opacity: .6; cursor: wait; }
         .auth-error { color: #ffb1b1 !important; min-height: 1.5em; font-size: 14px; }
         .account-form { min-width: 0; padding: clamp(20px, 5vw, 32px); }
         .account-brand { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 750; }
         .account-brand .auth-mark { width: 40px; height: 40px; font-size: 21px; }
-        .account-form .auth-btn { width: 100%; min-height: 46px; color: #102f3c; background: #3ce2cb; }
-        .account-form .auth-btn:hover { background: #74f0dd; }
+        .account-form .auth-btn { width: 100%; min-height: 46px; color: #102f3c; background: #5EE5CB; }
+        .account-form .auth-btn:hover { background: #5EE5CB; }
         .account-form input { font-size: 16px; }
         .account-form .auth-error:empty, .account-note:empty { display: none; }
         .account-form .auth-error, .account-form .account-note { margin: 12px 0 0; font-size: 14px; }
         .account-form .account-note { color: #8ff7df; }
         .account-form .account-hint { margin: 6px 0 0; font-size: 13px; }
         .account-switch { display: block; width: 100%; padding: 16px 0 0; margin-top: 20px; border: 0; border-top: 1px solid var(--line); color: var(--text-body); background: none; cursor: pointer; font-size: 14px; line-height: 1.6; }
-        .account-switch strong { color: #74f0dd; }
+        .account-switch strong { color: #5EE5CB; }
         .account-switch:hover strong { text-decoration: underline; }
         .account-switch:focus-visible { outline: 3px solid var(--cyan); outline-offset: 4px; }
         .membership-plan { margin-top: 22px; padding: 16px; border: 1px solid #58758b; background: #293e52; border-radius: 14px; }
         .membership-plan strong { color: #fff; font-size: 20px; }
         .membership-plan small { display: block; color: #8ce6df; margin-bottom: 6px; font-weight: 700; }
-        .membership-plan .auth-btn { width: 100%; color: #102f3c; background: #3ce2cb; margin-top: 14px; }
-        .membership-plan .auth-btn:hover { background: #74f0dd; }
+        .membership-plan .auth-btn { width: 100%; color: #102f3c; background: #5EE5CB; margin-top: 14px; }
+        .membership-plan .auth-btn:hover { background: #5EE5CB; }
         .membership-plan p { font-size: 14px; margin: 12px 0 0; color: #e2ecf5; }
         .membership-plan p:empty { display: none; }
         #membershipPanel { padding:clamp(18px,5vw,32px); }
@@ -1007,7 +1010,7 @@
         .logout-btn { border: 1px solid rgba(255,255,255,.4); background: transparent; color: #fff; border-radius: 10px; padding: 10px 12px; cursor: pointer; font: inherit; }
         .sidebar .logout-btn { width: 100%; margin-top: 25px; }
         .sidebar #linkPhone { display:flex; align-items:center; justify-content:center; gap:8px;
-            margin-top:20px; min-height:46px; color:#102f3c; background:#74f0dd; border:0; font-weight:700; }
+            margin-top:20px; min-height:46px; color:#102f3c; background:#5EE5CB; border:0; font-weight:700; }
         .sidebar { overflow-y:auto; }
         .sidebar #openRenewal, .sidebar #openRenewal:not([hidden]) + #appLogout { margin-top:10px; min-height:44px; }
         .sidebar #openRenewal { background:#105da9; border-color:#64caca; font-weight:600; }
@@ -1016,7 +1019,7 @@
             padding:clamp(18px,5vw,28px); margin:auto; box-shadow:var(--shadow); overflow:auto; }
         #renewalDialog::backdrop { background:rgba(6,18,31,.75); }
         #renewalDialog header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-        #renewalDialog small { font-size:12px; letter-spacing:1.2px; font-weight:700; color:#74f0dd; }
+        #renewalDialog small { font-size:12px; letter-spacing:1.2px; font-weight:700; color:#5EE5CB; }
         #renewalDialog h2 { font-size:23px; margin:4px 0; letter-spacing:-.5px; }
         #renewalDialog h3 { font-size:18px; color:#98f5e5; margin:0 0 8px; }
         #renewalDialog p { margin:0; color:#e2ecf5; font-size:15px; line-height:1.55; }
@@ -1025,7 +1028,7 @@
             background:transparent; color:#fff; font:inherit; font-weight:600; min-height:44px; cursor:pointer; }
         #renewalDialog button:focus-visible { outline:3px solid white; outline-offset:3px; }
         #renewalDialog > button { width:100%; margin-top:10px; }
-        #renewalDialog #renewalConfirm { background:#74f0dd; color:#102f3c; border:0; }
+        #renewalDialog #renewalConfirm { background:#5EE5CB; color:#102f3c; border:0; }
         #renewalDialog #renewalConfirm.stop { background:#ffb8ad; color:#4a1715; }
         #phoneDialog { color:var(--text); background:#26384a; border:1px solid #52647a;
             border-radius:22px; width:min(470px,calc(100% - 24px)); max-height:90vh; max-height:90dvh;
@@ -1033,14 +1036,14 @@
         #phoneDialog::backdrop { background:rgba(6,18,31,.75); }
         #phoneDialog header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
         #phoneDialog h2 { font-size:23px; margin:4px 0; letter-spacing:-.5px; }
-        #phoneDialog small { color:#74f0dd; font-size:12px; font-weight:700; letter-spacing:1.2px; }
+        #phoneDialog small { color:#5EE5CB; font-size:12px; font-weight:700; letter-spacing:1.2px; }
         #phoneDialog p, #phoneDialog li { color:var(--text-body); font-size:15px; line-height:1.5; }
         #phoneDialog ol { padding-left:22px; margin:12px 0; }
         #phoneDialog li { margin-bottom:9px; padding-left:3px; }
-        #phoneDialog li::marker { color:#74f0dd; font-weight:700; }
+        #phoneDialog li::marker { color:#5EE5CB; font-weight:700; }
         #phoneDialog button { min-height:44px; border:1px solid #71879c; background:transparent; color:white;
             font-weight:600; border-radius:11px; padding:10px 14px; cursor:pointer; }
-        #phoneDialog button.action { background:#74f0dd; border:0; color:#102f3c; width:100%; }
+        #phoneDialog button.action { background:#5EE5CB; border:0; color:#102f3c; width:100%; }
         #phoneDialog button:disabled { opacity:.6; cursor:wait; }
         #phoneDialog button:focus-visible, #linkPhone:focus-visible { outline:3px solid white; outline-offset:3px; }
         #phoneDialog #phoneStatus { color:#98f5e5; margin:12px 0; }
@@ -1054,17 +1057,19 @@
         #phoneDialog #phoneList button { min-height:44px; padding:6px 12px; font-size:14px; }
         #phoneDialog .phone-item { padding:10px 0; border-bottom:1px solid var(--line); }
     </style>
+    <link rel="stylesheet" href="./entrenanota.css">
 </head>
 
 <body>
 <section id="authScreen" class="auth-screen" aria-live="polite">
+    <div class="en-poster"><img class="en-athlete" src="./entrenanota-barra.png" alt="" aria-hidden="true" fetchpriority="high"><img class="en-logo" src="./entrenanota.svg" alt="Entrenanota" width="1390" height="184"><div><p class="en-slogan">Entrena.<br>Anota.<br><span>Supera.</span></p><p class="en-caption">Registra tus series desde el iPhone y compara cada entrenamiento con el anterior.</p></div></div>
     <div id="authLoading" class="auth-card" role="status">
-        <span class="auth-mark">W</span><h1>WorkoutLog</h1><p>Comprobando tu sesión...</p>
+        <div class="account-brand">Sandbox</div><h1>Entrenanota</h1><p>Comprobando tu sesión...</p>
     </div>
     <form id="loginForm" class="auth-card account-form" hidden>
-        <div class="account-brand"><span class="auth-mark" aria-hidden="true">W</span>WorkoutLog</div>
+        <div class="account-brand">Sandbox · Entorno de prueba</div>
         <h1>Iniciar sesión</h1>
-        <p>Accede a tus entrenamientos con tu cuenta de WorkoutLog.</p>
+        <p>Usa tu cuenta de WorkoutLog para entrar a Entrenanota.</p>
         <p id="loginNote" class="account-note" role="status"></p>
         <label for="loginEmail">Correo electrónico</label>
         <input id="loginEmail" type="email" autocomplete="username" required maxlength="254">
@@ -1076,7 +1081,7 @@
         <button type="button" class="account-switch" id="openRegister" hidden>¿Aún no tienes cuenta? <strong>Crear cuenta</strong></button>
     </form>
     <form id="recoveryForm" class="auth-card account-form" aria-labelledby="recoveryTitle" hidden>
-        <div class="account-brand"><span class="auth-mark" aria-hidden="true">W</span>WorkoutLog</div>
+        <div class="account-brand">Sandbox · Entorno de prueba</div>
         <h1 id="recoveryTitle">Recuperar contraseña</h1>
         <p id="recoveryHelp"></p>
         <div id="recoveryRequest">
@@ -1097,7 +1102,7 @@
         <button type="button" class="account-switch" id="exitRecovery">Volver al inicio de sesión</button>
     </form>
     <form id="registerForm" class="auth-card account-form" aria-labelledby="registerTitle" hidden>
-        <div class="account-brand"><span class="auth-mark" aria-hidden="true">W</span>WorkoutLog</div>
+        <div class="account-brand">Sandbox · Entorno de prueba</div>
         <h1 id="registerTitle">Crear cuenta</h1>
         <p>Estás en el entorno de prueba. Crea tu cuenta y después podrás activar la membresía de $99 MXN al mes con un pago simulado.</p>
         <label for="registerEmail">Correo electrónico</label>
@@ -1112,7 +1117,7 @@
         <button type="button" class="account-switch" id="backToLogin">¿Ya tienes cuenta? <strong>Iniciar sesión</strong></button>
     </form>
     <div id="membershipPanel" class="auth-card" hidden>
-        <span class="auth-mark">W</span><h1 id="membershipTitle">Estado de membresía</h1>
+        <div class="account-brand">Sandbox · Pagos simulados</div><h1 id="membershipTitle">Estado de membresía</h1>
         <p id="membershipMessage"></p>
         <div class="membership-plan" id="pendingPayment" hidden>
             <small>RENOVACIÓN MENSUAL · SANDBOX</small>
@@ -1120,7 +1125,7 @@
             <p>Tu historial sigue guardado. Los pagos son simulados.</p>
             <button id="payInvoice" class="auth-btn" type="button">Pagar factura pendiente</button>
             <button id="updateCard" class="auth-btn" type="button">Actualizar método de pago</button>
-            <p>Stripe gestiona tu tarjeta. Al terminar, vuelve a WorkoutLog y pulsa «Verificar pago».</p>
+            <p>Stripe gestiona tu tarjeta. Al terminar, vuelve a Entrenanota y pulsa «Verificar pago».</p>
             <p id="paymentFeedback" role="status" aria-live="polite"></p>
         </div>
         <div class="membership-plan" id="membershipPlan" hidden>
@@ -1138,19 +1143,13 @@
 <div class="app-shell" id="workoutApp" hidden>
 
     <aside class="sidebar">
-        <div class="brand">
-            <div class="brand-mark">W</div>
-            <div class="brand-copy">
-                <strong>WorkoutLog</strong>
-            </div>
-        </div>
-
-        <nav class="nav">
-            <a class="active" href="#dashboard"><span class="nav-icon">▦</span> Dashboard</a>
-            <a href="#progress"><span class="nav-icon">↗</span> Progreso</a>
-            <a href="#statistics"><span class="nav-icon">◫</span> Estadísticas</a>
-            <a href="#calendar"><span class="nav-icon">□</span> Calendario</a>
-            <a href="#history"><span class="nav-icon">≡</span> Historial</a>
+        <div class="brand"><img class="en-logo" src="./entrenanota.svg" alt="Entrenanota" width="1390" height="184"></div>
+        <nav class="nav" aria-label="Secciones">
+            <a class="active" href="#dashboard"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg></span> Panel</a>
+            <a href="#progress"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 18l7-7 4 4 9-10 M15 5h7v7"/></svg></span> Progreso</a>
+            <a href="#statistics"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 20v-7 M12 20V4 M20 20V9"/></svg></span> Estadísticas</a>
+            <a href="#calendar"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4"/></svg></span> Calendario</a>
+            <a href="#history"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 11a9 9 0 1 1 2 7 M3 4v7h6 M12 7v6l4 2"/></svg></span> Historial</a>
         </nav>
         <button id="linkPhone" class="logout-btn" type="button" aria-haspopup="dialog" hidden>
             <svg width="16" height="21" viewBox="0 0 16 22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -1167,8 +1166,8 @@
 
             <header class="topbar" id="dashboard">
                 <div>
-                    <h1>Tu progreso, un vistazo.</h1>
-                    <p>Entrenamientos, evolución y regularidad en un solo lugar.</p>
+                    <div class="en-kicker">Diario de entrenamiento · Sandbox</div><h1>Tu progreso</h1>
+                    <p>Revisa tu actividad y compara tus sesiones.</p>
                 </div>
 
             </header>
@@ -1507,7 +1506,7 @@
             <section id="history" class="panel">
                 <div class="history-toolbar">
                     <div>
-                        <h2 style="margin:0; color:#73CC80;">Historial</h2>
+                        <h2 style="margin:0;">Historial</h2>
                         <div id="status" class="status">Cargando entrenamientos...</div>
                     </div>
 
@@ -1805,7 +1804,7 @@ const renewalPanel = (() => {
             status.textContent = ending ? "¿Reactivar la renovación?" : "¿Cancelar la renovación?";
             info.textContent = ending
                 ? "El siguiente pago simulado de $99 MXN será el " + when + ". Después se renovará cada mes."
-                : "Podrás usar WorkoutLog y tus Atajos hasta el " + when + ". Después terminará tu acceso sin otro cobro mensual. Tu historial se conservará.";
+                : "Podrás usar Entrenanota y tus Atajos hasta el " + when + ". Después terminará tu acceso sin otro cobro mensual. Tu historial se conservará.";
             confirm.textContent = ending ? "Confirmar reactivación" : "Confirmar cancelación";
             confirm.classList.toggle("stop", !ending);
             back.focus();
@@ -2940,7 +2939,7 @@ async function cargarEntrenamientos() {
                  } else segmento.push(point);
              });
              if (segmento.length) segmentos.push(segmento.join(" "));
-             const lines = segmentos.map(segmentPoints => `<polyline points="${segmentPoints}" fill="none" stroke="#3C93FA" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></polyline>`).join("");
+             const lines = segmentos.map(segmentPoints => `<polyline points="${segmentPoints}" fill="none" stroke="#80C8F3" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></polyline>`).join("");
 
             const marks = months.map((item, index) => {
                 
@@ -2959,7 +2958,7 @@ async function cargarEntrenamientos() {
                          cx="${x(index)}"
                         cy="${y(value)}"
                         r="5"
-                        fill="#00D4C6"
+                        fill="#5EE5CB"
                         stroke="#ffffff"
                         stroke-width="2">
                     </circle>
@@ -3369,7 +3368,7 @@ async function cargarEntrenamientos() {
                         cx="${x(index)}"
                         cy="${y(valor)}"
                         r="6"
-                        fill="#00D4C6"
+                        fill="#5EE5CB"
                         stroke="#ffffff"
                         stroke-width="2">
                     </circle>
@@ -3437,7 +3436,7 @@ async function cargarEntrenamientos() {
                     <polyline
                         points="${puntos}"
                         fill="none"
-                        stroke="#00D4C6"
+                        stroke="#5EE5CB"
                         stroke-width="4"
                         stroke-linejoin="round"
                         stroke-linecap="round">

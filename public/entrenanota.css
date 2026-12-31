@@ -1,0 +1,99 @@
+/* Entrenanota · Sandbox. Las secciones siguen usando el control de acceso del servidor. */
+:root{--navy:#10263b;--deep:#081b2c;--mint:#5ee5cb;--slate-900:var(--deep);--blue-400:#b4d6f4;--title-section:white;--title-card:var(--mint);--text-accent:var(--mint);--surface-2:#0b2134;--surface-3:#143b46;--line:#ffffff20;--shadow:none}
+body{background:var(--deep);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+button,input,select{font-family:inherit}
+:focus-visible{outline:3px solid #ffbd76;outline-offset:3px}
+.en-logo{display:block;width:100%;height:auto}
+.en-kicker{font:bold 12px/1.3 Consolas,monospace;letter-spacing:.11em;color:var(--mint);text-transform:uppercase}
+.auth-screen{background:var(--deep);grid-template-columns:minmax(0,1.12fr) minmax(408px,1fr);padding:0;align-items:stretch}
+.en-poster{align-self:stretch;width:100%;min-height:100svh;position:relative;isolation:isolate;background:var(--navy);display:flex;flex-direction:column;justify-content:space-between;padding:clamp(30px,4.7vw,84px);gap:108px}
+.en-poster::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#041321bb,transparent 26%,#04172926 42%,#061827f7 98%)}
+.en-poster .en-logo{width:clamp(190px,21vw,352px)}
+.en-slogan{margin:0;line-height:.94;letter-spacing:-.045em;font-size:clamp(50px,6.5vw,122px);font-family:"Arial Black","Segoe UI",Arial,sans-serif;font-weight:1000;transform:skew(-10deg);transform-origin:0 100%;text-transform:uppercase}
+.en-slogan span{color:var(--mint)}
+.en-caption{max-width:38ch;margin:22px 0 0;color:#e7f3fa;font-size:clamp(16px,1.3vw,21px);line-height:1.48}
+.auth-card,#membershipPanel{margin:auto;width:min(100%,535px);padding:clamp(29px,4.7vw,76px);background:none;border:none;box-shadow:none;border-radius:0}
+.account-brand{gap:8px;color:var(--mint);font:700 12px/1.4 Consolas,monospace;letter-spacing:.12em;text-transform:uppercase}
+.account-brand::before{content:"";width:24px;height:3px;background:var(--mint);transform:skew(-22deg)}
+.auth-card h1{font-size:clamp(28px,3vw,40px);letter-spacing:-.045em;margin:15px 0 8px;line-height:1.14}
+.auth-card p{color:#c4d6e3;margin:8px 0 18px}
+.auth-card input,.edit-dialog input,.edit-dialog select,select{background:#0d2336;border:1px solid #58738a;border-radius:9px;color:white}
+.auth-card input{padding:14px;font-size:16px}
+.auth-card label{margin:19px 0 8px}
+.auth-card .auth-btn,.account-form .auth-btn,.sidebar #linkPhone,#phoneDialog button.action,#renewalDialog #renewalConfirm:not(.stop),.edit-actions button[type=submit]{background:var(--mint);color:var(--deep);font-weight:750;min-height:46px}
+.auth-btn:hover,.sidebar #linkPhone:hover{filter:brightness(1.07)}
+.account-switch{min-height:44px}
+.account-switch strong{color:var(--mint)}
+.auth-actions .auth-btn{background:transparent;color:#e0f3ff}
+.membership-plan,#renewalDialog .renewal-info{background:var(--navy)}
+#renewalDialog,#phoneDialog,.edit-dialog{background:#0c2033;border-color:#385069}
+#renewalDialog button,#phoneDialog button{font-size:15px}
+.sidebar{background:var(--navy);padding:30px 18px;display:flex;flex-direction:column;border-right:1px solid var(--line)}
+.brand{display:block;margin:3px 3px 36px}
+.brand .en-logo{max-width:213px}
+.nav a{color:#d1e0ed;font-weight:600;font-size:15px;min-height:46px;gap:12px}
+.nav a.active,.nav a:hover{background:#5ee5cb14;color:var(--mint)}
+.nav-icon{display:grid;place-items:center;width:20px}
+.nav-icon svg{display:block;width:20px;height:20px}
+.sidebar #linkPhone{margin-top:32px}
+.sidebar #openRenewal{background:transparent;border-color:#698395}
+.sidebar #appLogout,.sidebar #openRenewal:not([hidden])+#appLogout{background:none;border:0;margin-top:auto;padding:24px 4px 0;color:#cbdae7;min-height:44px}
+.topbar{margin:0 0 26px}
+.topbar h1{margin:10px 0 0;letter-spacing:-.045em}
+.topbar p,.section-head p,.meta{color:#b8cbda}
+.stats-grid>.stat-card:first-child{background:var(--mint);border-color:transparent}
+.stats-grid>.stat-card:first-child :is(.stat-value,.stat-sub,.stat-label){color:var(--deep)}
+.card,.session,.monthly-stat,.summary-card,.monthly-chart-card{background:var(--navy);border-color:#ffffff16;box-shadow:none}
+.stat-card,.section-card,.monthly-stat,.summary-card,.grid>*{min-width:0}
+.stat-card{display:flex;flex-direction:column;justify-content:space-between;min-height:140px}
+.stat-label,.summary-label,.monthly-stat-label{font-weight:650;color:#cbdeea;letter-spacing:0;font-size:14px}
+.stat-card:nth-child(n) .stat-value{color:white;font-size:clamp(24px,2.35vw,40px);font-variant-numeric:tabular-nums;letter-spacing:-.04em;overflow-wrap:anywhere}
+.stat-sub{color:#bcd2df;line-height:1.35;font-size:13px}
+.section-head h2,.calendar-toolbar h2,.history-toolbar h2{color:white;letter-spacing:-.02em}
+.section-head h2:before{background:var(--mint);border-radius:0;transform:skew(-12deg)}
+.activity-day.done .activity-circle{color:var(--deep);background:var(--mint);border-color:transparent}
+.exercise,.progress-entry,.chart-card,.calendar-day{background:#0c2135}
+.activity-week,.progress-layout,.dashboard-grid,.monthly-comparison,.monthly-toolbar,.controls-card,.monthly-chart-card,.history-toolbar{min-width:0}
+.activity-week{grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.activity-circle{width:min(38px,100%);aspect-ratio:1;height:auto;margin-inline:auto}
+.activity-day{min-width:0}
+.overview-row strong,.exercise strong,.session-head h3,.summary-value,.monthly-stat-value{overflow-wrap:anywhere}
+.nav a:focus-visible,.sidebar button:focus-visible{outline-color:var(--mint)}
+@media(min-width:761px) and (max-width:1100px){
+ .sidebar{padding-inline:14px}.app-shell{grid-template-columns:211px minmax(0,1fr)}.main{padding:28px 22px}.dashboard-grid,.progress-layout{grid-template-columns:1fr}.sidebar .logout-btn{font-size:14px}
+}
+@media(max-width:760px){
+ .auth-screen{display:block;padding:0 0 env(safe-area-inset-bottom)}
+ .en-poster{min-height:0;height:clamp(170px,51vw,250px);padding:21px max(22px,calc((100vw - 448px)/2)) 17px;gap:14px}
+ .en-poster:before{background:linear-gradient(90deg,#071929bd,transparent 84%),linear-gradient(0deg,#081b2c,transparent 42%)}
+ .en-poster .en-logo{width:165px}
+ .en-slogan{font-size:clamp(29px,8.1vw,45px);line-height:.94}
+ .en-caption{display:none}
+ .auth-card,#membershipPanel{width:min(100%,492px);padding:20px 22px 32px}
+ .auth-card h1{margin-top:9px}.auth-card p{font-size:15px;margin-bottom:12px}.auth-card label{margin:14px 0 6px}
+ .sidebar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"brand exit" "nav nav" "phone plan";align-items:center;gap:10px 8px;padding:12px 14px 15px;border-bottom:1px solid var(--line);border-right:none}
+ .brand{grid-area:brand;width:min(184px,53vw);margin:0}
+ .sidebar #appLogout,.sidebar #openRenewal:not([hidden])+#appLogout{grid-area:exit;justify-self:end;align-self:center;margin:0;width:auto;font-size:13px;padding:6px}
+ .nav{grid-area:nav;display:grid;grid-template-columns:.85fr 1fr 1.25fr 1.22fr 1fr;gap:0;overflow:visible}
+ .nav a{flex-direction:column;padding:6px 0;gap:5px;font-size:clamp(10px,2.8vw,13px);border-radius:7px;letter-spacing:-.02em;min-width:0}
+ .nav a.active{box-shadow:inset 0 -2px var(--mint)}
+ .sidebar #linkPhone,.sidebar #openRenewal{margin:0;padding:8px 2px;min-height:44px;font-size:clamp(12px,3.4vw,15px)}
+ .sidebar #linkPhone{grid-area:phone;gap:5px}.sidebar #openRenewal{grid-area:plan}
+ .main{padding:23px 14px 50px}
+ .topbar{margin-bottom:17px}.topbar p{font-size:14px}.topbar h1{font-size:32px;margin-top:5px}
+ .grid{gap:11px}.stat-card,.cardio-stat-card{min-height:115px;padding:15px 12px}.card{border-radius:14px}
+ .stat-label{font-size:13px;margin-bottom:12px}.stat-sub{font-size:12px}
+ .stat-card:nth-child(n) .stat-value{font-size:clamp(20px,5.9vw,29px)}
+ .section-card,.controls-card,.chart-card,.monthly-chart-card{padding:15px}
+ .activity-week{gap:3px}.activity-day span,.activity-day strong{font-size:11px}
+ .history-toolbar,.calendar-toolbar{flex-wrap:wrap;gap:10px}.history-toolbar select{width:100%}
+ .calendar-grid,.calendar-weekdays{gap:3px}.calendar-day{min-width:0;min-height:53px;padding:4px;font-size:12px}.workout-count{display:none}
+ .progress-summary{grid-template-columns:1fr}.summary-card{padding:12px}
+ select,.field select,.edit-dialog input{max-width:100%;min-width:0;font-size:16px}
+ #phoneDialog,#renewalDialog{padding:19px 16px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+
+.en-athlete{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:72% 28%;z-index:-2}
+@media(max-width:760px){.en-athlete{object-position:65% 8%}.monthly-comparison{grid-template-columns:minmax(0,1fr)}.comparison-card,.comparison-list,.comparison-row{min-width:0}.comparison-card{padding:14px}.comparison-row{gap:7px;grid-template-columns:minmax(0,1fr) auto auto;font-size:14px}.comparison-change{min-width:0;overflow-wrap:anywhere}}
+@media(max-width:390px){.comparison-row{grid-template-columns:1fr auto}.comparison-row span:first-child{grid-column:1/-1}.comparison-current{text-align:left}}
