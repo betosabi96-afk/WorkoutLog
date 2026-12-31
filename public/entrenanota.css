@@ -1,4 +1,17 @@
 /* Entrenanota · Sandbox. Las secciones siguen usando el control de acceso del servidor. */
+#phoneDialog .en-steps{display:flex;gap:5px;margin:20px 0 16px}
+#phoneDialog .en-steps i{flex:1;height:4px;background:#375365;border-radius:4px}
+#phoneDialog .en-steps i:first-child,#phoneDialog[data-step="2"] i:nth-child(2),#phoneDialog[data-step="3"] .en-steps i{background:var(--mint)}
+#phoneDialog .en-guide{background:#132e45;padding:18px;border-radius:14px;margin-bottom:12px}
+#phoneDialog .en-guide h3{font-size:21px;letter-spacing:-.6px;margin:6px 0 8px;color:white}
+#phoneDialog .en-guide p{margin:0;color:#d0e2ef}
+#phoneDialog #phoneInstall,#phoneDialog>button,#phoneDialog #phoneMode button{width:100%;margin-top:8px;line-height:1.35}
+#phoneDialog #phoneInstall{display:block;color:var(--deep);background:var(--mint);font-size:16px;font-weight:750;text-decoration:none;text-align:center;border-radius:11px;padding:14px 8px;box-sizing:border-box}
+#phoneDialog #phoneInstall:focus-visible{outline:3px solid white;outline-offset:3px}
+#phoneDialog[data-step="3"] #copyPhone{background:transparent;color:var(--mint);border:1px solid #45647a}
+#phoneDialog #phoneValue{background:#071b2d;color:white;border:1px solid #59758c}
+#phoneDialog #phoneBack{border:0;color:#c8dced}
+#phoneDialog #phoneStatus{font-size:14px}
 :root{--navy:#10263b;--deep:#081b2c;--mint:#5ee5cb;--slate-900:var(--deep);--blue-400:#b4d6f4;--title-section:white;--title-card:var(--mint);--text-accent:var(--mint);--surface-2:#0b2134;--surface-3:#143b46;--line:#ffffff20;--shadow:none}
 body{background:var(--deep);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
 button,input,select{font-family:inherit}
